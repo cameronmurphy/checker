@@ -1,3 +1,4 @@
+import { AndroidSdkSource } from './android_sdk.ts';
 import { DockerSource } from './docker.ts';
 import { DownloadsSource } from './downloads.ts';
 import { GithubSource } from './github.ts';
@@ -11,6 +12,7 @@ import { UbuntuSource } from './ubuntu.ts';
 import { VirtualboxSource } from './virtualbox.ts';
 
 export default [
+  AndroidSdkSource,
   DockerSource,
   DownloadsSource,
   GithubSource,

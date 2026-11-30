@@ -89,6 +89,13 @@ config:
     #     - 'nginx' # Untagged: notify on the highest new semver tag, i.e. a new release
     #     - 'grafana/grafana:latest' # Tagged: notify when that tag's digest changes, i.e. a rebuild
     #     - 'ghcr.io/home-assistant/home-assistant' # Any OCI registry, not just Docker Hub
+    # android_sdk:
+    #   items:
+    #     # Stable SDK platforms from Google's SDK repository index, the one sdkmanager reads. Betas,
+    #     # canaries and extension levels are skipped. Versions are major.minor (37.1, 37.2), which
+    #     # is what compileSdk takes, so a minor release notifies as well as a new API level.
+    #     - 'latest' # Optional, the default: the newest stable platform
+    #     - '37' # Or one API level, following its minor releases
     # nodejs:
     #   items:
     #     # A bare major follows that release line, which is what a pinned .node-version means.

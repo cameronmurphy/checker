@@ -7,6 +7,7 @@ import { NodejsSource } from './nodejs.ts';
 import { NpmSource } from './npm.ts';
 import { PackagistSource } from './packagist.ts';
 import { PageSource } from './page.ts';
+import { PythonSource } from './python.ts';
 import { TextSource } from './text.ts';
 import { UbuntuSource } from './ubuntu.ts';
 import { VirtualboxSource } from './virtualbox.ts';
@@ -21,6 +22,7 @@ export default [
   NpmSource,
   PackagistSource,
   PageSource,
+  PythonSource,
   TextSource,
   UbuntuSource,
   VirtualboxSource,

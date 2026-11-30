@@ -7,15 +7,23 @@ updates:
       - '/.github/actions/install'
     schedule:
       interval: 'weekly'
+      day: 'monday'
       time: '06:00'
       timezone: 'Australia/Melbourne'
-    open-pull-requests-limit: 20
+    open-pull-requests-limit: 10
+    groups:
+      actions:
+        patterns: ['*']
 
-  # deno.json / deno.lock — the JSR and npm imports. Ungrouped, so a major arrives on its own.
   - package-ecosystem: 'deno'
     directory: '/'
     schedule:
       interval: 'weekly'
+      day: 'monday'
       time: '06:00'
       timezone: 'Australia/Melbourne'
-    open-pull-requests-limit: 20
+    open-pull-requests-limit: 10
+    groups:
+      minor-and-patch:
+        patterns: ['*']
+        update-types: ['minor', 'patch']

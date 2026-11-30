@@ -9,13 +9,16 @@ const ErrorsSchema = z.strictObject({
   destinations: z.array(z.string()).optional(),
 });
 
+const orEmpty = <T extends z.ZodType>(schema: T) => z.preprocess((value) => value ?? {}, schema);
+const orAbsent = <T extends z.ZodType>(schema: T) => z.preprocess((value) => value ?? undefined, schema.optional());
+
 // A plugin is keyed by the name the rest of the config refers to it by. That's the plugin's own name
 // unless `plugin` says otherwise, which is how one plugin backs several sources or destinations.
-const AliasedPluginSchema = z.looseObject({ plugin: z.string().optional() });
+const AliasedPluginSchema = orEmpty(z.looseObject({ plugin: z.string().optional() }));
 
 const ContextSchema = z.strictObject({
-  sources: z.record(z.string(), AliasedPluginSchema).default({}),
-  destinations: z.record(z.string(), AliasedPluginSchema).default({}),
+  sources: orEmpty(z.record(z.string(), AliasedPluginSchema)),
+  destinations: orEmpty(z.record(z.string(), AliasedPluginSchema)),
   errors: ErrorsSchema.optional(),
 });
 
@@ -23,8 +26,8 @@ const ConfigSchema = z.strictObject({
   config: z.strictObject({
     source_plugin_dir: z.string().default(DEFAULT_SOURCE_PLUGIN_DIR),
     destination_plugin_dir: z.string().default(DEFAULT_DESTINATION_PLUGIN_DIR),
-    sources: z.record(z.string(), AliasedPluginSchema).optional(),
-    destinations: z.record(z.string(), AliasedPluginSchema).optional(),
+    sources: orAbsent(z.record(z.string(), AliasedPluginSchema)),
+    destinations: orAbsent(z.record(z.string(), AliasedPluginSchema)),
     errors: ErrorsSchema.optional(),
     contexts: z.record(z.string(), ContextSchema).optional(),
   }),
@@ -67,8 +70,8 @@ export function buildSecondPassSchema(
   const destinationsSchema = buildPluginsSchema('destination', destinations);
 
   const knownContextSchema = z.strictObject({
-    sources: sourcesSchema.default({}),
-    destinations: destinationsSchema.default({}),
+    sources: orEmpty(sourcesSchema),
+    destinations: orEmpty(destinationsSchema),
     errors: ErrorsSchema.optional(),
   });
 
@@ -76,8 +79,8 @@ export function buildSecondPassSchema(
     config: z.strictObject({
       source_plugin_dir: z.string().default(DEFAULT_SOURCE_PLUGIN_DIR),
       destination_plugin_dir: z.string().default(DEFAULT_DESTINATION_PLUGIN_DIR),
-      sources: sourcesSchema.optional(),
-      destinations: destinationsSchema.optional(),
+      sources: orAbsent(sourcesSchema),
+      destinations: orAbsent(destinationsSchema),
       errors: ErrorsSchema.optional(),
       contexts: z.record(z.string(), knownContextSchema).optional(),
     }),

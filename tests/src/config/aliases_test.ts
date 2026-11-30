@@ -1,7 +1,7 @@
 import configure from '../../../src/plugins/configure.ts';
 import builtInDestinations from '../../../src/plugins/destination/built-ins.ts';
 import builtInSources from '../../../src/plugins/source/built-ins.ts';
-import { buildSecondPassSchema, toContexts } from '../../../src/config/schema.ts';
+import ConfigSchema, { buildSecondPassSchema, toContexts } from '../../../src/config/schema.ts';
 import { parse as parseYaml } from '@std/yaml';
 import { assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 
@@ -175,4 +175,61 @@ config:
 
   assertEquals(config.source_plugin_dir, '~/plugins/source');
   assertEquals(config.destination_plugin_dir, '~/plugins/destination');
+});
+
+Deno.test('a bare plugin key takes the plugin defaults', () => {
+  const yaml = `
+config:
+  sources:
+    android_sdk:
+  destinations:
+    log_file:
+      path: '~/x.log'
+`;
+  const [context] = contextsFrom(yaml);
+
+  assertEquals(ConfigSchema.safeParse(parseYaml(yaml)).success, true);
+  assertEquals(context.sources.map((source) => source.getAlias()), ['android_sdk']);
+  assertEquals(context.sources[0].getConfig().items, ['latest']);
+});
+
+Deno.test('an empty sources or destinations section is no plugins', () => {
+  const yaml = `
+config:
+  contexts:
+    android:
+      sources:
+      destinations:
+    pie:
+      sources:
+        github:
+          items: ['php/pie']
+      destinations:
+        log_file:
+          path: '~/pie.log'
+`;
+  const contexts = contextsFrom(yaml);
+
+  assertEquals(ConfigSchema.safeParse(parseYaml(yaml)).success, true);
+  assertEquals(contexts.map((context) => [context.name, context.sources.length, context.destinations.length]), [
+    ['android', 0, 0],
+    ['pie', 1, 1],
+  ]);
+});
+
+Deno.test('empty top-level sections do not count as set alongside contexts', () => {
+  const yaml = `
+config:
+  sources:
+  destinations:
+  contexts:
+    pie:
+      sources:
+        github:
+          items: ['php/pie']
+`;
+  const [context] = contextsFrom(yaml);
+
+  assertEquals(ConfigSchema.safeParse(parseYaml(yaml)).success, true);
+  assertEquals(context.name, 'pie');
 });

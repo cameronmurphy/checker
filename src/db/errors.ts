@@ -57,7 +57,7 @@ export function captureErrors(): void {
   const original = console.error;
 
   console.error = (...args: unknown[]) => {
-    recordError(args.map((arg) => (typeof arg === 'string' ? arg : Deno.inspect(arg))).join(' '));
+    recordError(args.map((arg) => (typeof arg === 'string' ? arg : Bun.inspect(arg))).join(' '));
     original(...args);
   };
 }

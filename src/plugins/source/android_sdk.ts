@@ -1,15 +1,16 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
-import { parseXml } from '../../parse.ts';
 import { z } from 'zod';
+import { parseXml } from '../../parse.ts';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const REPOSITORY = 'https://dl.google.com/android/repository/repository2-3.xml';
 
 const STABLE_PLATFORM = /^platforms;android-(\d+)(?:\.(\d+))?$/;
 
 const AndroidSdkConfigSchema = SourceConfigSchema.extend({
-  items: z.array(
-    z.string().regex(/^(latest|\d+)$/, "Android SDK plugin items are 'latest' or an API level such as '37'"),
-  ).min(1, 'Android SDK plugin requires at least one item').default(['latest']),
+  items: z
+    .array(z.string().regex(/^(latest|\d+)$/, "Android SDK plugin items are 'latest' or an API level such as '37'"))
+    .min(1, 'Android SDK plugin requires at least one item')
+    .default(['latest']),
 });
 
 type AndroidSdkConfig = z.infer<typeof AndroidSdkConfigSchema>;
@@ -49,7 +50,7 @@ export class AndroidSdkSource extends BaseSourcePlugin<AndroidSdkConfig> {
     const latest = this.stablePlatforms(await response.text())
       .filter((platform) => item === 'latest' || platform.major === Number(item))
       .reduce<Platform | null>(
-        (highest, platform) => !highest || compare(platform, highest) > 0 ? platform : highest,
+        (highest, platform) => (!highest || compare(platform, highest) > 0 ? platform : highest),
         null,
       );
 

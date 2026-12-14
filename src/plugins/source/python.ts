@@ -1,14 +1,17 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 import { compare, parse } from '@std/semver';
 import { z } from 'zod';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const RELEASES = 'https://www.python.org/api/v2/downloads/release/?is_published=true';
 const RELEASE = /^Python (\d+\.\d+)\.\d+$/;
 
 const PythonConfigSchema = SourceConfigSchema.extend({
-  items: z.array(
-    z.string().regex(/^(latest|\d+\.\d+)$/, "Python plugin items are 'latest' or a minor version such as '3.14'"),
-  ).min(1, 'Python plugin requires at least one item').default(['latest']),
+  items: z
+    .array(
+      z.string().regex(/^(latest|\d+\.\d+)$/, "Python plugin items are 'latest' or a minor version such as '3.14'"),
+    )
+    .min(1, 'Python plugin requires at least one item')
+    .default(['latest']),
 });
 
 type PythonConfig = z.infer<typeof PythonConfigSchema>;
@@ -46,7 +49,7 @@ export class PythonSource extends BaseSourcePlugin<PythonConfig> {
 
     if (versions.length === 0) return '';
 
-    return versions.reduce((highest, version) => compare(parse(version), parse(highest)) > 0 ? version : highest);
+    return versions.reduce((highest, version) => (compare(parse(version), parse(highest)) > 0 ? version : highest));
   }
 
   public override updated(before: string, after: string): boolean {

@@ -19,10 +19,13 @@ jobs:
 
     strategy:
       matrix:
-        target:
-          - aarch64-apple-darwin
-          - x86_64-unknown-linux-gnu
-          - aarch64-unknown-linux-gnu
+        include:
+          - target: aarch64-apple-darwin
+            bun-target: bun-darwin-arm64
+          - target: x86_64-unknown-linux-gnu
+            bun-target: bun-linux-x64
+          - target: aarch64-unknown-linux-gnu
+            bun-target: bun-linux-arm64
 
     steps:
       - name: Checkout
@@ -30,32 +33,31 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Check deno.json matches the tag
+      - name: Check package.json matches the tag
         if: startsWith(github.event.workflow_run.head_branch, 'v')
         env:
           TAG: ${{ github.event.workflow_run.head_branch }}
         run: |
-          version=v$(jq -r .version deno.json)
+          version=v$(jq -r .version package.json)
           if [ "$version" != "$TAG" ]; then
-            echo "::error::deno.json is $version but the tag is $TAG — bump deno.json and retag"
+            echo "::error::package.json is $version but the tag is $TAG — bump package.json and retag"
             exit 1
           fi
 
       - name: Install
         uses: ./.github/actions/install
 
-      # --include bundles everything plugins can import; without it a plugin importing, say,
-      # checker/comparator/strlen fails to load in the compiled binary. The example config is
-      # included for the same reason: a first run writes it out.
+      # Without --no-install a plugin importing a package checker wasn't built with would fetch it
+      # from npm at runtime, and without the autoload flags the binary would read a .env or bunfig.toml
+      # from wherever it was started.
       - name: Build
         run: |
-          deno compile --allow-env --allow-read --allow-net --allow-write --allow-ffi --allow-run --include ./src \
-            --include ./config.example.yml \
-            --target ${{ matrix.target }} --output dist/checker-${{ matrix.target }} main.ts
+          bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-exec-argv=--no-install \
+            --target ${{ matrix.bun-target }} --outfile dist/checker-${{ matrix.target }} main.ts
 
       - name: Stamp a Mach-O UUID of its own
         if: matrix.target == 'aarch64-apple-darwin'
-        run: deno run --allow-read --allow-write scripts/stamp-uuid.ts dist/checker-${{ matrix.target }}
+        run: bun scripts/stamp-uuid.ts dist/checker-${{ matrix.target }}
 
       - name: Check a first run sets up a config
         if: matrix.target == 'x86_64-unknown-linux-gnu'
@@ -148,8 +150,7 @@ jobs:
         working-directory: dist
         run: sha256sum checker-* > SHA256SUMS
 
-      # Tags can already have a release (they get one when publishing to JSR), and a run can be
-      # repeated, so create only when missing and let the upload overwrite.
+      # A run can be repeated, so create only when missing and let the upload overwrite.
       - name: Publish release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -158,24 +159,3 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --generate-notes
           gh release upload "$TAG" dist/checker-* dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
-
-  publish:
-    if: startsWith(github.event.workflow_run.head_branch, 'v')
-    needs: build
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-
-      - name: Install
-        uses: ./.github/actions/install
-
-      - name: Publish to JSR
-        run: deno publish

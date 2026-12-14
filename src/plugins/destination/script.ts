@@ -1,6 +1,6 @@
-import BaseDestinationPlugin, { DestinationConfigSchema } from './base.ts';
-import { expand } from '../../utils/path.ts';
 import { z } from 'zod';
+import { expand } from '../../utils/path.ts';
+import BaseDestinationPlugin, { DestinationConfigSchema } from './base.ts';
 
 const ScriptConfigSchema = DestinationConfigSchema.extend({
   command: z.string(),
@@ -26,38 +26,37 @@ export default class ScriptDestination extends BaseDestinationPlugin<ScriptConfi
     const { command, args, cwd, env, timeout } = this.getConfig();
     const path = expand(command);
 
-    const process = new Deno.Command(path, {
-      args: args.map((arg) => arg.replaceAll('{{message}}', message)),
-      ...(cwd ? { cwd: expand(cwd) } : {}),
-      env: { ...env, CHECKER_MESSAGE: message, CHECKER_DESTINATION: this.getAlias() },
-      // The message goes in on stdin as well as in the environment: it is multi-line for most
-      // sources, and a script reading stdin doesn't have to care how long it got.
-      stdin: 'piped',
-      // Inherited rather than captured, so a long upgrade reports progress into the daemon's log as
-      // it happens. It also keeps the timeout honest: a piped stdout is held open by anything the
-      // script spawned, so killing the script alone would still leave the daemon waiting on curl.
-      stdout: 'inherit',
-      stderr: 'inherit',
-      signal: AbortSignal.timeout(timeout * 1000),
-    });
-
-    let child: Deno.ChildProcess;
+    let child: Bun.Subprocess<'pipe', 'inherit', 'inherit'>;
 
     try {
-      child = process.spawn();
+      child = Bun.spawn([path, ...args.map((arg) => arg.replaceAll('{{message}}', message))], {
+        ...(cwd ? { cwd: expand(cwd) } : {}),
+        env: { ...process.env, ...env, CHECKER_MESSAGE: message, CHECKER_DESTINATION: this.getAlias() },
+        // The message goes in on stdin as well as in the environment: it is multi-line for most
+        // sources, and a script reading stdin doesn't have to care how long it got.
+        stdin: 'pipe',
+        // Inherited rather than captured, so a long upgrade reports progress into the daemon's log as
+        // it happens. It also keeps the timeout honest: a piped stdout is held open by anything the
+        // script spawned, so killing the script alone would still leave the daemon waiting on curl.
+        stdout: 'inherit',
+        stderr: 'inherit',
+        timeout: timeout * 1000,
+        killSignal: 'SIGTERM',
+      });
     } catch (error) {
       console.error(`Script ${path} could not be run: ${error instanceof Error ? error.message : error}`);
       return false;
     }
 
-    const writer = child.stdin.getWriter();
-
     // A script that never reads stdin has usually exited by now, and writing to the closed pipe
-    // raises BrokenPipe. Its exit status is what decides delivery, so neither call speaks for it.
-    await writer.write(new TextEncoder().encode(`${message}\n`)).catch(() => {});
-    await writer.close().catch(() => {});
+    // raises EPIPE. Its exit status is what decides delivery, so neither call speaks for it.
+    try {
+      child.stdin.write(`${message}\n`);
+      await child.stdin.end();
+    } catch {}
 
-    const { code, signal } = await child.status;
+    const code = await child.exited;
+    const signal = child.signalCode;
 
     if (code === 0) {
       console.log(`Script ${path} finished`);

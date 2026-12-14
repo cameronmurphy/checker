@@ -4,8 +4,8 @@
  * @module
  */
 
-import BaseComparator from './base.ts';
 import { tryParse } from '@std/semver';
+import BaseComparator from './base.ts';
 
 /**
  * Reports an update only when the major version increases. Minors and patches are ignored, which is

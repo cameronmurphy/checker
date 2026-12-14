@@ -1,7 +1,7 @@
-import type BaseSourcePlugin from './source/base.ts';
-import type BaseDestinationPlugin from './destination/base.ts';
 import type { ContextConfigType, ErrorsConfigType, PluginsConfigType } from '../types/final-config.type.ts';
 import type BasePlugin from './base.ts';
+import type BaseDestinationPlugin from './destination/base.ts';
+import type BaseSourcePlugin from './source/base.ts';
 
 export type PluginClass<T extends BasePlugin> = new () => T;
 
@@ -12,10 +12,7 @@ export type ConfiguredContext = {
   errors?: ErrorsConfigType;
 };
 
-function instantiate<T extends BasePlugin>(
-  pluginConfigs: PluginsConfigType,
-  classes: PluginClass<T>[],
-): T[] {
+function instantiate<T extends BasePlugin>(pluginConfigs: PluginsConfigType, classes: PluginClass<T>[]): T[] {
   const byName = new Map(classes.map((candidate) => [new candidate().getName(), candidate]));
 
   return Object.entries(pluginConfigs).map(([alias, { plugin, config }]) => {
@@ -41,7 +38,7 @@ export default function configure(
 
     const referenced = [
       ...sources.flatMap((source) => source.getConfig().destinations ?? []),
-      ...context.errors?.destinations ?? [],
+      ...(context.errors?.destinations ?? []),
     ];
 
     for (const reference of referenced) {

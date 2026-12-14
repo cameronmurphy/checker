@@ -1,9 +1,8 @@
+import { expect, jest, test } from 'bun:test';
 import checkSource from '../../../src/cli/check.ts';
-import BaseSourcePlugin, { SourceConfigSchema } from '../../../src/plugins/source/base.ts';
 import BaseDestinationPlugin, { DestinationConfigSchema } from '../../../src/plugins/destination/base.ts';
+import BaseSourcePlugin, { SourceConfigSchema } from '../../../src/plugins/source/base.ts';
 import { setup, tearDown } from '../../mocks.ts';
-import { assertEquals } from '@std/assert';
-import { FakeTime } from '@std/testing/time';
 
 // A source whose read() completes only when the test says so, standing in for one stuck on a
 // filesystem or a request that never answers.
@@ -54,60 +53,51 @@ function held(): { source: HeldSource; destination: AcceptingDestination } {
   return { source, destination };
 }
 
-Deno.test({
-  name: 'check skips a source whose previous check has not finished',
-  sanitizeResources: false,
-  fn: async () => {
-    setup();
+test('check skips a source whose previous check has not finished', async () => {
+  setup();
 
-    try {
-      const { source, destination } = held();
+  try {
+    const { source, destination } = held();
 
-      const first = checkSource('test', source, [destination]);
-      const second = checkSource('test', source, [destination]);
+    const first = checkSource('test', source, [destination]);
+    const second = checkSource('test', source, [destination]);
 
-      // The second call resolved without reading: one check per source at a time.
-      await second;
-      assertEquals(source.reads, 1);
+    // The second call resolved without reading: one check per source at a time.
+    await second;
+    expect(source.reads).toEqual(1);
 
-      source.release('a value');
-      await first;
-      assertEquals(destination.delivered, ['a value']);
+    source.release('a value');
+    await first;
+    expect(destination.delivered).toEqual(['a value']);
 
-      // With the first check finished the source's slot is free again.
-      const third = checkSource('test', source, [destination]);
-      assertEquals(source.reads, 2);
-      source.release('another value');
-      await third;
-    } finally {
-      tearDown();
-    }
-  },
+    // With the first check finished the source's slot is free again.
+    const third = checkSource('test', source, [destination]);
+    expect(source.reads).toEqual(2);
+    source.release('another value');
+    await third;
+  } finally {
+    tearDown();
+  }
 });
 
-Deno.test({
-  name: 'check stops waiting on a source stuck past the deadline but keeps its slot taken',
-  sanitizeResources: false,
-  sanitizeOps: false,
-  fn: async () => {
-    setup();
-    const time = new FakeTime();
+test('check stops waiting on a source stuck past the deadline but keeps its slot taken', async () => {
+  setup();
+  jest.useFakeTimers();
 
-    try {
-      const { source, destination } = held();
+  try {
+    const { source, destination } = held();
 
-      const stuck = checkSource('test', source, [destination]);
-      await time.tickAsync(5 * 60 * 1000);
+    const stuck = checkSource('test', source, [destination]);
+    jest.advanceTimersByTime(5 * 60 * 1000);
 
-      // The caller gets its promise back, so a sweep or a reload queue moves on.
-      await stuck;
+    // The caller gets its promise back, so a sweep or a reload queue moves on.
+    await stuck;
 
-      // The check itself is still running, so the source stays skipped rather than re-read.
-      await checkSource('test', source, [destination]);
-      assertEquals(source.reads, 1);
-    } finally {
-      time.restore();
-      tearDown();
-    }
-  },
+    // The check itself is still running, so the source stays skipped rather than re-read.
+    await checkSource('test', source, [destination]);
+    expect(source.reads).toEqual(1);
+  } finally {
+    jest.useRealTimers();
+    tearDown();
+  }
 });

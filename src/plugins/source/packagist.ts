@@ -1,19 +1,23 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
-import SemverComparator from '../../comparator/semver.ts';
 import { format, maxSatisfying, type Range, tryParse, tryParseRange } from '@std/semver';
 import { z } from 'zod';
+import SemverComparator from '../../comparator/semver.ts';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const REGISTRY = 'https://repo.packagist.org';
 
 const ITEM = /^[^\s/@]+\/[^\s/@]+(@.+)?$/;
 
 const PackagistConfigSchema = SourceConfigSchema.extend({
-  items: z.array(
-    z.string().refine(
-      (item) => ITEM.test(item),
-      "Packagist plugin items are written 'vendor/package', optionally suffixed '@<range>'",
-    ),
-  ).min(1, 'Packagist plugin requires at least one package name'),
+  items: z
+    .array(
+      z
+        .string()
+        .refine(
+          (item) => ITEM.test(item),
+          "Packagist plugin items are written 'vendor/package', optionally suffixed '@<range>'",
+        ),
+    )
+    .min(1, 'Packagist plugin requires at least one package name'),
   constraint: z.string().default('*'),
 });
 

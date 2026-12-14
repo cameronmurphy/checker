@@ -3,9 +3,4 @@ import LogFileDestination from './log-file.ts';
 import PushoverDestination from './pushover.ts';
 import ScriptDestination from './script.ts';
 
-export default [
-  ClaudeCodeDestination,
-  LogFileDestination,
-  PushoverDestination,
-  ScriptDestination,
-];
+export default [ClaudeCodeDestination, LogFileDestination, PushoverDestination, ScriptDestination];

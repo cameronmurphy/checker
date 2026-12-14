@@ -1,10 +1,10 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
+import { z } from 'zod';
 import type BaseComparator from '../../comparator/base.ts';
 import CaseInsensitiveComparator from '../../comparator/case-insensitive.ts';
 import IntComparator from '../../comparator/int.ts';
 import SemverComparator from '../../comparator/semver.ts';
 import { urlLabel } from '../../utils/format.ts';
-import { z } from 'zod';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 // The resolved value becomes the stored value, so a path pointing at half the document would put
 // half the document in state. Narrowing the path is the answer; hashing a whole one is 'page'.
@@ -54,12 +54,10 @@ function stringify(value: unknown): string {
   }
 
   if (value && typeof value === 'object') {
-    return `{${
-      Object.entries(value as Record<string, unknown>)
-        .sort(([one], [other]) => one.localeCompare(other))
-        .map(([key, nested]) => `${JSON.stringify(key)}:${stringify(nested)}`)
-        .join(',')
-    }}`;
+    return `{${Object.entries(value as Record<string, unknown>)
+      .sort(([one], [other]) => one.localeCompare(other))
+      .map(([key, nested]) => `${JSON.stringify(key)}:${stringify(nested)}`)
+      .join(',')}}`;
   }
 
   return JSON.stringify(value) ?? '';

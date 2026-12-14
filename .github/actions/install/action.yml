@@ -2,8 +2,11 @@ runs:
   using: 'composite'
 
   steps:
-    - name: Setup Deno
-      uses: denoland/setup-deno@v2
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
       with:
-        deno-version-file: .deno-version
-        cache: true
+        bun-version-file: .bun-version
+
+    - name: Install dependencies
+      shell: bash
+      run: bun install --frozen-lockfile

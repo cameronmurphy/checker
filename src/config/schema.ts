@@ -1,9 +1,9 @@
+import { z } from 'zod';
+import { DEFAULT_CONTEXT, DEFAULT_DESTINATION_PLUGIN_DIR, DEFAULT_SOURCE_PLUGIN_DIR } from '../constants.ts';
 import type BaseDestinationPlugin from '../plugins/destination/base.ts';
 import type BaseSourcePlugin from '../plugins/source/base.ts';
-import { DEFAULT_CONTEXT, DEFAULT_DESTINATION_PLUGIN_DIR, DEFAULT_SOURCE_PLUGIN_DIR } from '../constants.ts';
-import type { ContextConfigType, PluginsConfigType } from '../types/final-config.type.ts';
 import type FinalConfigType from '../types/final-config.type.ts';
-import { z } from 'zod';
+import type { ContextConfigType, PluginsConfigType } from '../types/final-config.type.ts';
 
 const ErrorsSchema = z.strictObject({
   destinations: z.array(z.string()).optional(),
@@ -51,7 +51,7 @@ function buildPluginsSchema(kind: string, plugins: (BaseSourcePlugin | BaseDesti
       const result = schema.safeParse(rest);
 
       if (!result.success) {
-        result.error.issues.forEach((issue) => ctx.addIssue({ ...issue, path: [alias, ...issue.path] }));
+        for (const issue of result.error.issues) ctx.addIssue({ ...issue, path: [alias, ...issue.path] });
         continue;
       }
 
@@ -62,10 +62,7 @@ function buildPluginsSchema(kind: string, plugins: (BaseSourcePlugin | BaseDesti
   });
 }
 
-export function buildSecondPassSchema(
-  sources: BaseSourcePlugin[],
-  destinations: BaseDestinationPlugin[],
-) {
+export function buildSecondPassSchema(sources: BaseSourcePlugin[], destinations: BaseDestinationPlugin[]) {
   const sourcesSchema = buildPluginsSchema('source', sources);
   const destinationsSchema = buildPluginsSchema('destination', destinations);
 

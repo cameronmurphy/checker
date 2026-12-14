@@ -1,8 +1,9 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
+import { readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { z } from 'zod';
 import { describeError } from '../../utils/format.ts';
 import { expand } from '../../utils/path.ts';
-import { join } from '@std/path/join';
-import { z } from 'zod';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 // Chrome writes a download to '<final name>.crdownload' and renames it on completion, so a name
 // leaving the set is a download that ended rather than one still running.
@@ -149,8 +150,8 @@ export class DownloadsSource extends BaseSourcePlugin<DownloadsConfig> {
   private async scan(root: string): Promise<Set<string>> {
     const names = new Set<string>();
 
-    for await (const entry of Deno.readDir(root)) {
-      if (entry.isFile && entry.name.endsWith(PARTIAL)) names.add(entry.name);
+    for (const entry of await readdir(root, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith(PARTIAL)) names.add(entry.name);
     }
 
     return names;
@@ -164,7 +165,7 @@ export class DownloadsSource extends BaseSourcePlugin<DownloadsConfig> {
     const final = name.slice(0, -PARTIAL.length);
 
     try {
-      const { size } = await Deno.stat(join(root, final));
+      const { size } = await stat(join(root, final));
 
       return { name: final, size };
     } catch {

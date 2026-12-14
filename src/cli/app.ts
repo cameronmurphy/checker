@@ -1,21 +1,21 @@
+import { captureErrors } from '../db/errors.ts';
+import { closeState, collectOrphans, type WatchedItem } from '../db/state.ts';
+import type { ConfiguredContext } from '../plugins/configure.ts';
 import type BaseDestinationPlugin from '../plugins/destination/base.ts';
 import type BaseSourcePlugin from '../plugins/source/base.ts';
-import type { ConfiguredContext } from '../plugins/configure.ts';
-import ErrorReporter from './error-reporter.ts';
+import { describeError } from '../utils/format.ts';
 import checkSource from './check.ts';
+import ErrorReporter from './error-reporter.ts';
 import loadContexts from './load-contexts.ts';
 import scaffoldConfig from './scaffold.ts';
-import watchConfigFile from './watch-config.ts';
 import selfUpdate from './self-update.ts';
 import { listen, type Reply } from './socket.ts';
-import { closeState, collectOrphans, type WatchedItem } from '../db/state.ts';
-import { captureErrors } from '../db/errors.ts';
-import { describeError } from '../utils/format.ts';
+import watchConfigFile from './watch-config.ts';
 
 export default async function app({ configFile }: { configFile: string }) {
   const created = await scaffoldConfig(configFile).catch((error) => {
     console.error(`There's no config file, and writing the example one failed: ${describeError(error)}`);
-    Deno.exit(1);
+    process.exit(1);
   });
 
   if (created) {
@@ -62,11 +62,16 @@ export default async function app({ configFile }: { configFile: string }) {
           changed.push({ context: name, source, destinations });
         }
 
-        timers.push(setInterval(() => {
-          checkSource(name, source, destinations).catch((error) => {
-            console.error(`Scheduled check failed: ${describeError(error)}`);
-          });
-        }, (source.getConfig().interval ?? 3600) * 1000));
+        timers.push(
+          setInterval(
+            () => {
+              checkSource(name, source, destinations).catch((error) => {
+                console.error(`Scheduled check failed: ${describeError(error)}`);
+              });
+            },
+            (source.getConfig().interval ?? 3600) * 1000,
+          ),
+        );
       }
     }
 
@@ -78,9 +83,9 @@ export default async function app({ configFile }: { configFile: string }) {
 
     if (collected.length > 0) {
       console.log(
-        `Forgot ${collected.length} item(s) the config no longer watches: ${
-          collected.map((key) => key.join('/')).join(', ')
-        }`,
+        `Forgot ${collected.length} item(s) the config no longer watches: ${collected
+          .map((key) => key.join('/'))
+          .join(', ')}`,
       );
     }
 
@@ -122,11 +127,11 @@ export default async function app({ configFile }: { configFile: string }) {
     watcher?.close();
     listener?.close();
     closeState();
-    Deno.exit(0);
+    process.exit(0);
   };
 
-  Deno.addSignalListener('SIGINT', shutdown);
-  Deno.addSignalListener('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 
   await queued;
 }

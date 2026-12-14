@@ -1,3 +1,4 @@
+import { expect, spyOn, test } from 'bun:test';
 import {
   captureErrors,
   listErrors,
@@ -8,10 +9,8 @@ import {
   setOwnedErrorContexts,
   suppressErrorRecording,
 } from '../../../src/db/errors.ts';
-import * as mock from '@std/testing/mock';
-import { assertEquals, assertStringIncludes } from '@std/assert';
 
-Deno.test('recorded errors carry the context of the check that logged them', async () => {
+test('recorded errors carry the context of the check that logged them', async () => {
   resetErrors();
 
   await runWithErrorContext('wrx', () => {
@@ -20,11 +19,11 @@ Deno.test('recorded errors carry the context of the check that logged them', asy
   });
   recordError('unattributed');
 
-  assertEquals(listErrors('wrx').map((entry) => entry.text), ['wrx blew up']);
-  assertEquals(listErrors().length, 2);
+  expect(listErrors('wrx').map((entry) => entry.text)).toEqual(['wrx blew up']);
+  expect(listErrors().length).toEqual(2);
 });
 
-Deno.test('attribution holds when checks overlap', async () => {
+test('attribution holds when checks overlap', async () => {
   resetErrors();
 
   await Promise.all([
@@ -38,11 +37,11 @@ Deno.test('attribution holds when checks overlap', async () => {
     }),
   ]);
 
-  assertEquals(listErrors('slow').map((entry) => entry.text), ['failure in slow']);
-  assertEquals(listErrors('fast').map((entry) => entry.text), ['failure in fast']);
+  expect(listErrors('slow').map((entry) => entry.text)).toEqual(['failure in slow']);
+  expect(listErrors('fast').map((entry) => entry.text)).toEqual(['failure in fast']);
 });
 
-Deno.test('unowned listing excludes contexts that report their own errors', async () => {
+test('unowned listing excludes contexts that report their own errors', async () => {
   resetErrors();
   setOwnedErrorContexts(['wrx']);
 
@@ -57,41 +56,41 @@ Deno.test('unowned listing excludes contexts that report their own errors', asyn
   recordError('unattributed failure');
 
   const texts = listUnownedErrors().map((entry) => entry.text);
-  assertEquals(texts.includes('claimed failure'), false);
-  assertEquals(texts.includes('spare failure'), true);
-  assertEquals(texts.includes('unattributed failure'), true);
+  expect(texts.includes('claimed failure')).toEqual(false);
+  expect(texts.includes('spare failure')).toEqual(true);
+  expect(texts.includes('unattributed failure')).toEqual(true);
 });
 
-Deno.test('multi-line output is recorded as a single line', () => {
+test('multi-line output is recorded as a single line', () => {
   resetErrors();
 
   recordError('Config reload failed: [\n  {\n    "code": "invalid_type"\n  }\n]');
 
   const [entry] = listErrors();
-  assertEquals(entry.text.includes('\n'), false);
-  assertStringIncludes(entry.text, 'invalid_type');
+  expect(entry.text.includes('\n')).toEqual(false);
+  expect(entry.text).toContain('invalid_type');
 });
 
-Deno.test('oversized output is truncated', () => {
+test('oversized output is truncated', () => {
   resetErrors();
 
   recordError('x'.repeat(2000));
 
-  assertEquals(listErrors()[0].text.length, 500);
+  expect(listErrors()[0].text.length).toEqual(500);
 });
 
-Deno.test('the buffer keeps only the most recent entries', () => {
+test('the buffer keeps only the most recent entries', () => {
   resetErrors();
 
   for (let i = 0; i < 60; i++) recordError(`failure ${i}`);
 
   const entries = listErrors();
-  assertEquals(entries.length, 50);
-  assertEquals(entries[0].text, 'failure 10');
-  assertEquals(entries[49].text, 'failure 59');
+  expect(entries.length).toEqual(50);
+  expect(entries[0].text).toEqual('failure 10');
+  expect(entries[49].text).toEqual('failure 59');
 });
 
-Deno.test('suppressed recording keeps delivery failures out of the buffer', async () => {
+test('suppressed recording keeps delivery failures out of the buffer', async () => {
   resetErrors();
 
   await suppressErrorRecording(() => {
@@ -99,21 +98,21 @@ Deno.test('suppressed recording keeps delivery failures out of the buffer', asyn
     return Promise.resolve();
   });
 
-  assertEquals(listErrors().length, 0);
+  expect(listErrors().length).toEqual(0);
 });
 
-Deno.test('captureErrors records what plugins log without changing their behaviour', () => {
+test('captureErrors records what plugins log without changing their behaviour', () => {
   resetErrors();
   const logged: unknown[][] = [];
-  const stub = mock.stub(console, 'error', (...args: unknown[]) => void logged.push(args));
+  const stub = spyOn(console, 'error').mockImplementation((...args: unknown[]) => void logged.push(args));
 
   try {
     captureErrors();
     console.error('Failed to fetch the Node.js release index: Service Unavailable');
   } finally {
-    stub.restore();
+    stub.mockRestore();
   }
 
-  assertEquals(logged.length, 1);
-  assertStringIncludes(listErrors()[0].text, 'Node.js release index');
+  expect(logged.length).toEqual(1);
+  expect(listErrors()[0].text).toContain('Node.js release index');
 });

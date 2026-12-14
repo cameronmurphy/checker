@@ -1,27 +1,27 @@
+import { expect, test } from 'bun:test';
 import { toContexts } from '../../../src/config/schema.ts';
-import { assertEquals, assertThrows } from '@std/assert';
 
 const plugin = (name: string, config: object = {}) => ({ [name]: { plugin: name, config } });
 
-Deno.test('a config without contexts becomes a single default context', () => {
+test('a config without contexts becomes a single default context', () => {
   const contexts = toContexts({
     sources: plugin('github', { items: ['vercel/next.js'] }),
     destinations: plugin('pushover', { token: 'abcd' }),
   });
 
-  assertEquals(Object.keys(contexts), ['default']);
-  assertEquals(contexts.default.sources, plugin('github', { items: ['vercel/next.js'] }));
-  assertEquals(contexts.default.destinations, plugin('pushover', { token: 'abcd' }));
+  expect(Object.keys(contexts)).toEqual(['default']);
+  expect(contexts.default.sources).toEqual(plugin('github', { items: ['vercel/next.js'] }));
+  expect(contexts.default.destinations).toEqual(plugin('pushover', { token: 'abcd' }));
 });
 
-Deno.test('a config with only sources still yields a usable default context', () => {
+test('a config with only sources still yields a usable default context', () => {
   const contexts = toContexts({ sources: plugin('github') });
 
-  assertEquals(contexts.default.sources, plugin('github'));
-  assertEquals(contexts.default.destinations, {});
+  expect(contexts.default.sources).toEqual(plugin('github'));
+  expect(contexts.default.destinations).toEqual({});
 });
 
-Deno.test('naming the default context explicitly is equivalent to omitting contexts', () => {
+test('naming the default context explicitly is equivalent to omitting contexts', () => {
   const implicit = toContexts({
     sources: plugin('github', { items: ['a/b'] }),
     destinations: plugin('pushover', { token: 'x' }),
@@ -35,10 +35,10 @@ Deno.test('naming the default context explicitly is equivalent to omitting conte
     },
   });
 
-  assertEquals(explicit, implicit);
+  expect(explicit).toEqual(implicit);
 });
 
-Deno.test('contexts are passed through untouched', () => {
+test('contexts are passed through untouched', () => {
   const contexts = toContexts({
     contexts: {
       myapp: { sources: plugin('docker'), destinations: plugin('claude_code', { routine_id: 'trig_x' }) },
@@ -46,30 +46,26 @@ Deno.test('contexts are passed through untouched', () => {
     },
   });
 
-  assertEquals(Object.keys(contexts).sort(), ['default', 'myapp']);
-  assertEquals(contexts.myapp.sources, plugin('docker'));
+  expect(Object.keys(contexts).sort()).toEqual(['default', 'myapp']);
+  expect(contexts.myapp.sources).toEqual(plugin('docker'));
 });
 
-Deno.test('mixing contexts with top-level sources or destinations is rejected', () => {
-  assertThrows(
-    () => toContexts({ contexts: { myapp: { sources: {}, destinations: {} } }, sources: plugin('github') }),
-    Error,
-    'both `contexts` and top-level',
-  );
+test('mixing contexts with top-level sources or destinations is rejected', () => {
+  expect(() =>
+    toContexts({ contexts: { myapp: { sources: {}, destinations: {} } }, sources: plugin('github') }),
+  ).toThrow('both `contexts` and top-level');
 
-  assertThrows(
-    () => toContexts({ contexts: { myapp: { sources: {}, destinations: {} } }, destinations: plugin('pushover') }),
-    Error,
-    'both `contexts` and top-level',
-  );
+  expect(() =>
+    toContexts({ contexts: { myapp: { sources: {}, destinations: {} } }, destinations: plugin('pushover') }),
+  ).toThrow('both `contexts` and top-level');
 });
 
-Deno.test('top-level errors config lands in the default context', () => {
+test('top-level errors config lands in the default context', () => {
   const contexts = toContexts({
     sources: plugin('github'),
     destinations: plugin('pushover'),
     errors: { destinations: ['log_file'] },
   });
 
-  assertEquals(contexts.default.errors, { destinations: ['log_file'] });
+  expect(contexts.default.errors).toEqual({ destinations: ['log_file'] });
 });

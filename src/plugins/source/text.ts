@@ -1,9 +1,9 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
+import { z } from 'zod';
 import type BaseComparator from '../../comparator/base.ts';
 import CaseInsensitiveComparator from '../../comparator/case-insensitive.ts';
 import SemverComparator from '../../comparator/semver.ts';
 import { urlLabel } from '../../utils/format.ts';
-import { z } from 'zod';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 // The whole body becomes the stored value, so this is for endpoints that answer with one short
 // line — a version, a build number, a channel marker. Anything longer is a page, and 'page' is the

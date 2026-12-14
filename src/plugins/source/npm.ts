@@ -1,8 +1,8 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
-import SemverComparator from '../../comparator/semver.ts';
-import SemverMajorComparator from '../../comparator/semver-major.ts';
 import { format, maxSatisfying, type Range, tryParse, tryParseRange } from '@std/semver';
 import { z } from 'zod';
+import SemverComparator from '../../comparator/semver.ts';
+import SemverMajorComparator from '../../comparator/semver-major.ts';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const REGISTRY = 'https://registry.npmjs.org';
 

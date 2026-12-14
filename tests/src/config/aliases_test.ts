@@ -1,9 +1,10 @@
+import { expect, test } from 'bun:test';
+import { parse as parseYaml } from '@std/yaml';
+import ConfigSchema, { buildSecondPassSchema, toContexts } from '../../../src/config/schema.ts';
 import configure from '../../../src/plugins/configure.ts';
 import builtInDestinations from '../../../src/plugins/destination/built-ins.ts';
 import builtInSources from '../../../src/plugins/source/built-ins.ts';
-import ConfigSchema, { buildSecondPassSchema, toContexts } from '../../../src/config/schema.ts';
-import { parse as parseYaml } from '@std/yaml';
-import { assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
+import { thrownBy } from '../../errors.ts';
 
 function parse(yaml: string) {
   const schema = buildSecondPassSchema(
@@ -18,7 +19,7 @@ function contextsFrom(yaml: string) {
   return configure(toContexts(parse(yaml)), builtInSources, builtInDestinations);
 }
 
-Deno.test('a key without a plugin field names the plugin itself', () => {
+test('a key without a plugin field names the plugin itself', () => {
   const [context] = contextsFrom(`
 config:
   sources:
@@ -29,11 +30,11 @@ config:
       path: '~/checker.log'
 `);
 
-  assertEquals(context.sources.map((source) => source.getAlias()), ['github']);
-  assertEquals(context.destinations.map((destination) => destination.getAlias()), ['log_file']);
+  expect(context.sources.map((source) => source.getAlias())).toEqual(['github']);
+  expect(context.destinations.map((destination) => destination.getAlias())).toEqual(['log_file']);
 });
 
-Deno.test('one plugin backs several destinations, each with its own config', () => {
+test('one plugin backs several destinations, each with its own config', () => {
   const [context] = contextsFrom(`
 config:
   sources:
@@ -51,15 +52,15 @@ config:
       path: '~/failures.log'
 `);
 
-  assertEquals(context.destinations.map((destination) => destination.getAlias()), ['updates', 'failures']);
-  assertEquals(context.destinations.map((destination) => destination.getName()), ['log_file', 'log_file']);
-  assertEquals(
-    context.destinations.map((destination) => (destination.getConfig() as { path: string }).path),
-    ['~/updates.log', '~/failures.log'],
-  );
+  expect(context.destinations.map((destination) => destination.getAlias())).toEqual(['updates', 'failures']);
+  expect(context.destinations.map((destination) => destination.getName())).toEqual(['log_file', 'log_file']);
+  expect(context.destinations.map((destination) => (destination.getConfig() as { path: string }).path)).toEqual([
+    '~/updates.log',
+    '~/failures.log',
+  ]);
 });
 
-Deno.test('one plugin backs several sources, each keeping its own state', () => {
+test('one plugin backs several sources, each keeping its own state', () => {
   const [context] = contextsFrom(`
 config:
   sources:
@@ -73,11 +74,11 @@ config:
       items: ['c/d']
 `);
 
-  assertEquals(context.sources.map((source) => source.getAlias()), ['fast', 'slow']);
-  assertEquals(context.sources.map((source) => source.getConfig().items), [['a/b'], ['c/d']]);
+  expect(context.sources.map((source) => source.getAlias())).toEqual(['fast', 'slow']);
+  expect(context.sources.map((source) => source.getConfig().items)).toEqual([['a/b'], ['c/d']]);
 });
 
-Deno.test('the plugin key is not passed on to the plugin', () => {
+test('the plugin key is not passed on to the plugin', () => {
   const [context] = contextsFrom(`
 config:
   destinations:
@@ -86,28 +87,27 @@ config:
       path: '~/updates.log'
 `);
 
-  assertEquals(context.destinations[0].getConfig(), { path: '~/updates.log' });
+  expect(context.destinations[0].getConfig()).toEqual({ path: '~/updates.log' });
 });
 
-Deno.test('an unknown plugin is reported against the key that named it', () => {
-  const error = assertThrows(() =>
+test('an unknown plugin is reported against the key that named it', () => {
+  const error = thrownBy(() =>
     parse(`
 config:
   destinations:
     updates:
       plugin: carrier_pigeon
-`)
+`),
   );
 
-  assertStringIncludes(String(error), 'Unknown destination plugin');
-  assertStringIncludes(String(error), 'carrier_pigeon');
-  assertStringIncludes(String(error), 'updates');
+  expect(String(error)).toContain('Unknown destination plugin');
+  expect(String(error)).toContain('carrier_pigeon');
+  expect(String(error)).toContain('updates');
 });
 
-Deno.test('a destination that no key matches is rejected rather than silently skipped', () => {
-  assertThrows(
-    () =>
-      contextsFrom(`
+test('a destination that no key matches is rejected rather than silently skipped', () => {
+  expect(() =>
+    contextsFrom(`
 config:
   contexts:
     myapp:
@@ -120,15 +120,12 @@ config:
           plugin: log_file
           path: '~/updates.log'
 `),
-    Error,
-    'Unknown destination "log_file" in context "myapp"',
-  );
+  ).toThrow('Unknown destination "log_file" in context "myapp"');
 });
 
-Deno.test('an errors block naming a destination that does not exist is rejected too', () => {
-  assertThrows(
-    () =>
-      contextsFrom(`
+test('an errors block naming a destination that does not exist is rejected too', () => {
+  expect(() =>
+    contextsFrom(`
 config:
   errors:
     destinations: [failures]
@@ -136,13 +133,11 @@ config:
     log_file:
       path: '~/checker.log'
 `),
-    Error,
-    'Unknown destination "failures" in context "default"',
-  );
+  ).toThrow('Unknown destination "failures" in context "default"');
 });
 
-Deno.test('a key checker does not know is rejected rather than dropped', () => {
-  const error = assertThrows(() =>
+test('a key checker does not know is rejected rather than dropped', () => {
+  const error = thrownBy(() =>
     parse(`
 config:
   contexts:
@@ -153,14 +148,14 @@ config:
       destinations:
         log_file:
           path: '~/pie.log'
-`)
+`),
   );
 
-  assertStringIncludes(String(error), 'Unrecognized key');
-  assertStringIncludes(String(error), 'source');
+  expect(String(error)).toContain('Unrecognized key');
+  expect(String(error)).toContain('source');
 });
 
-Deno.test('the plugin directories survive the second pass', () => {
+test('the plugin directories survive the second pass', () => {
   const config = parse(`
 config:
   source_plugin_dir: '~/plugins/source'
@@ -173,11 +168,11 @@ config:
       path: '~/x.log'
 `);
 
-  assertEquals(config.source_plugin_dir, '~/plugins/source');
-  assertEquals(config.destination_plugin_dir, '~/plugins/destination');
+  expect(config.source_plugin_dir).toEqual('~/plugins/source');
+  expect(config.destination_plugin_dir).toEqual('~/plugins/destination');
 });
 
-Deno.test('a bare plugin key takes the plugin defaults', () => {
+test('a bare plugin key takes the plugin defaults', () => {
   const yaml = `
 config:
   sources:
@@ -188,12 +183,12 @@ config:
 `;
   const [context] = contextsFrom(yaml);
 
-  assertEquals(ConfigSchema.safeParse(parseYaml(yaml)).success, true);
-  assertEquals(context.sources.map((source) => source.getAlias()), ['android_sdk']);
-  assertEquals(context.sources[0].getConfig().items, ['latest']);
+  expect(ConfigSchema.safeParse(parseYaml(yaml)).success).toEqual(true);
+  expect(context.sources.map((source) => source.getAlias())).toEqual(['android_sdk']);
+  expect(context.sources[0].getConfig().items).toEqual(['latest']);
 });
 
-Deno.test('an empty sources or destinations section is no plugins', () => {
+test('an empty sources or destinations section is no plugins', () => {
   const yaml = `
 config:
   contexts:
@@ -210,14 +205,14 @@ config:
 `;
   const contexts = contextsFrom(yaml);
 
-  assertEquals(ConfigSchema.safeParse(parseYaml(yaml)).success, true);
-  assertEquals(contexts.map((context) => [context.name, context.sources.length, context.destinations.length]), [
+  expect(ConfigSchema.safeParse(parseYaml(yaml)).success).toEqual(true);
+  expect(contexts.map((context) => [context.name, context.sources.length, context.destinations.length])).toEqual([
     ['android', 0, 0],
     ['pie', 1, 1],
   ]);
 });
 
-Deno.test('empty top-level sections do not count as set alongside contexts', () => {
+test('empty top-level sections do not count as set alongside contexts', () => {
   const yaml = `
 config:
   sources:
@@ -230,6 +225,6 @@ config:
 `;
   const [context] = contextsFrom(yaml);
 
-  assertEquals(ConfigSchema.safeParse(parseYaml(yaml)).success, true);
-  assertEquals(context.name, 'pie');
+  expect(ConfigSchema.safeParse(parseYaml(yaml)).success).toEqual(true);
+  expect(context.name).toEqual('pie');
 });

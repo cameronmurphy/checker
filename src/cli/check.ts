@@ -1,7 +1,7 @@
+import { runWithErrorContext } from '../db/errors.ts';
+import { getItemState, setItemState } from '../db/state.ts';
 import type BaseDestinationPlugin from '../plugins/destination/base.ts';
 import type BaseSourcePlugin from '../plugins/source/base.ts';
-import { getItemState, setItemState } from '../db/state.ts';
-import { runWithErrorContext } from '../db/errors.ts';
 import { contextLabel, describeError } from '../utils/format.ts';
 
 async function checkItem(
@@ -31,14 +31,12 @@ async function checkItem(
       dest.notify(msg).catch((error) => {
         console.error(`Destination ${dest.getAlias()} failed: ${describeError(error)}`);
         return false;
-      })
+      }),
     ),
   );
 
   if (targetDestinations.length > 0 && !delivered.some(Boolean)) {
-    console.error(
-      `${contextLabel(context)}No destination accepted the update for ${item}, retrying on next check`,
-    );
+    console.error(`${contextLabel(context)}No destination accepted the update for ${item}, retrying on next check`);
     return;
   }
 

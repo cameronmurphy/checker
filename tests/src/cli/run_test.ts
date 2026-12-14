@@ -1,7 +1,7 @@
+import { expect, spyOn, test } from 'bun:test';
 import app from '../../../src/cli/app.ts';
-import { assertEquals } from '@std/assert';
-import * as mock from '@std/testing/mock';
 import { emitConfigEvent, setConfig, setup, tearDown } from '../../mocks.ts';
+import { stubFetch } from '../../fetch.ts';
 
 // Only github's release list answers with an array. Its designated-latest endpoint reads one
 // release and npm reads one package document, and a single object serves both. Anything else here
@@ -23,125 +23,89 @@ async function waitFor(condition: () => boolean, timeoutMs = 5000) {
   }
 }
 
-Deno.test({
-  name: 'app starts and reports the number of configured sources',
-  sanitizeResources: false,
-  sanitizeOps: false,
-  fn: async () => {
-    setup();
+test('app starts and reports the number of configured sources', async () => {
+  setup();
 
-    const consoleLogStub = mock.stub(console, 'log');
-    const fetchStub = mock.stub(
-      globalThis,
-      'fetch',
-      releaseResponse,
-    );
+  const consoleLogStub = spyOn(console, 'log').mockImplementation(() => {});
+  const fetchStub = stubFetch(releaseResponse);
 
-    try {
-      await app({ configFile: '~/.config/checker/config.yml' });
-    } finally {
-      fetchStub.restore();
-      consoleLogStub.restore();
-      tearDown();
-    }
-
-    const startupCall = consoleLogStub.calls.find((c) => String(c.args[0]).startsWith('Checker started'));
+  try {
+    await app({ configFile: '~/.config/checker/config.yml' });
+    const startupCall = consoleLogStub.mock.calls.find((c) => String(c[0]).startsWith('Checker started'));
     if (!startupCall) {
       throw new Error('Expected startup log message');
     }
-  },
+  } finally {
+    fetchStub.mockRestore();
+    consoleLogStub.mockRestore();
+    tearDown();
+  }
 });
 
-Deno.test({
-  name: 'app survives a source that throws instead of taking down the daemon',
-  sanitizeResources: false,
-  sanitizeOps: false,
-  fn: async () => {
-    setup();
+test('app survives a source that throws instead of taking down the daemon', async () => {
+  setup();
 
-    const consoleLogStub = mock.stub(console, 'log');
-    const consoleErrorStub = mock.stub(console, 'error');
-    const fetchStub = mock.stub(
-      globalThis,
-      'fetch',
-      () => Promise.reject(new TypeError('simulated network failure')),
-    );
+  const consoleLogStub = spyOn(console, 'log').mockImplementation(() => {});
+  const consoleErrorStub = spyOn(console, 'error').mockImplementation(() => {});
+  const fetchStub = stubFetch(() => Promise.reject(new TypeError('simulated network failure')));
 
-    try {
-      // Must resolve; an escaping rejection would terminate the process in production.
-      await app({ configFile: '~/.config/checker/config.yml' });
-    } finally {
-      fetchStub.restore();
-      consoleErrorStub.restore();
-      consoleLogStub.restore();
-      tearDown();
-    }
-
-    const loggedFailure = consoleErrorStub.calls.some((c) => String(c.args[0]).includes('simulated network failure'));
+  try {
+    // Must resolve; an escaping rejection would terminate the process in production.
+    await app({ configFile: '~/.config/checker/config.yml' });
+    const loggedFailure = consoleErrorStub.mock.calls.some((c) => String(c[0]).includes('simulated network failure'));
     if (!loggedFailure) {
       throw new Error('Expected the source failure to be logged');
     }
-  },
+  } finally {
+    fetchStub.mockRestore();
+    consoleErrorStub.mockRestore();
+    consoleLogStub.mockRestore();
+    tearDown();
+  }
 });
 
-Deno.test({
-  name: 'app serves commands while the first sweep is still going',
-  sanitizeResources: false,
-  sanitizeOps: false,
-  fn: async () => {
-    setup();
+test('app serves commands while the first sweep is still going', async () => {
+  setup();
 
-    const consoleLogStub = mock.stub(console, 'log');
-    const consoleErrorStub = mock.stub(console, 'error');
+  const consoleLogStub = spyOn(console, 'log').mockImplementation(() => {});
+  const consoleErrorStub = spyOn(console, 'error').mockImplementation(() => {});
 
-    // The first read finishes only when told to, standing in for a sweep stuck on a wedged
-    // filesystem. Everything after it answers normally, so releasing the hold lets the sweep run to
-    // completion instead of wedging on whatever request the read goes on to make.
-    const holds: { input: string | URL | Request; resolve: (response: Response) => void }[] = [];
-    const fetchStub = mock.stub(
-      globalThis,
-      'fetch',
-      (input: string | URL | Request) =>
-        holds.length > 0 ? releaseResponse(input) : new Promise<Response>((resolve) => holds.push({ input, resolve })),
-    );
+  // The first read finishes only when told to, standing in for a sweep stuck on a wedged
+  // filesystem. Everything after it answers normally, so releasing the hold lets the sweep run to
+  // completion instead of wedging on whatever request the read goes on to make.
+  const holds: { input: string | URL | Request; resolve: (response: Response) => void }[] = [];
+  const fetchStub = stubFetch((input: string | URL | Request) =>
+    holds.length > 0 ? releaseResponse(input) : new Promise<Response>((resolve) => holds.push({ input, resolve })),
+  );
 
-    try {
-      const running = app({ configFile: '~/.config/checker/config.yml' });
+  try {
+    const running = app({ configFile: '~/.config/checker/config.yml' });
 
-      // The socket attempt is the proof: gated behind the sweep, it cannot happen while a read
-      // holds. It fails under the mocked HOME, and that failure names the path it tried.
-      await waitFor(() => consoleErrorStub.calls.some((c) => String(c.args[0]).includes('Not serving commands')));
-      assertEquals(holds.length > 0, true);
+    // The socket attempt is the proof: gated behind the sweep, it cannot happen while a read
+    // holds. It fails under the mocked HOME, and that failure names the path it tried.
+    await waitFor(() => consoleErrorStub.mock.calls.some((c) => String(c[0]).includes('Not serving commands')));
+    expect(holds.length > 0).toEqual(true);
 
-      for (const { input, resolve } of holds) resolve(await releaseResponse(input));
-      await running;
-    } finally {
-      fetchStub.restore();
-      consoleErrorStub.restore();
-      consoleLogStub.restore();
-      tearDown();
-    }
-  },
+    for (const { input, resolve } of holds) resolve(await releaseResponse(input));
+    await running;
+  } finally {
+    fetchStub.mockRestore();
+    consoleErrorStub.mockRestore();
+    consoleLogStub.mockRestore();
+    tearDown();
+  }
 });
 
-Deno.test({
-  name: 'app picks up a source added to the config file without a restart',
-  sanitizeResources: false,
-  sanitizeOps: false,
-  fn: async () => {
-    setup();
+test('app picks up a source added to the config file without a restart', async () => {
+  setup();
 
-    const consoleLogStub = mock.stub(console, 'log');
-    const fetchStub = mock.stub(
-      globalThis,
-      'fetch',
-      releaseResponse,
-    );
+  const consoleLogStub = spyOn(console, 'log').mockImplementation(() => {});
+  const fetchStub = stubFetch(releaseResponse);
 
-    try {
-      await app({ configFile: '~/.config/checker/config.yml' });
+  try {
+    await app({ configFile: '~/.config/checker/config.yml' });
 
-      setConfig(`
+    setConfig(`
 config:
   sources:
     github:
@@ -155,55 +119,43 @@ config:
       token: 'abcd1234'
       user_key: 'efgh5678'
 `);
-      emitConfigEvent();
+    emitConfigEvent();
 
-      await waitFor(() => consoleLogStub.calls.some((c) => String(c.args[0]).startsWith('Config reloaded')));
-    } finally {
-      fetchStub.restore();
-      consoleLogStub.restore();
-      tearDown();
-    }
-
-    const reloadCall = consoleLogStub.calls.find((c) => String(c.args[0]).startsWith('Config reloaded'));
+    await waitFor(() => consoleLogStub.mock.calls.some((c) => String(c[0]).startsWith('Config reloaded')));
+    const reloadCall = consoleLogStub.mock.calls.find((c) => String(c[0]).startsWith('Config reloaded'));
 
     // Only the newly added source should be checked out of band; github's config didn't move.
-    if (String(reloadCall?.args[0]) !== 'Config reloaded — monitoring 2 source(s), checking 1 now') {
-      throw new Error(`Unexpected reload log: ${reloadCall?.args[0]}`);
+    if (String(reloadCall?.[0]) !== 'Config reloaded — monitoring 2 source(s), checking 1 now') {
+      throw new Error(`Unexpected reload log: ${reloadCall?.[0]}`);
     }
-  },
+  } finally {
+    fetchStub.mockRestore();
+    consoleLogStub.mockRestore();
+    tearDown();
+  }
 });
 
-Deno.test({
-  name: 'app keeps the previous config when a reload fails to parse',
-  sanitizeResources: false,
-  sanitizeOps: false,
-  fn: async () => {
-    setup();
+test('app keeps the previous config when a reload fails to parse', async () => {
+  setup();
 
-    const consoleLogStub = mock.stub(console, 'log');
-    const consoleErrorStub = mock.stub(console, 'error');
-    const fetchStub = mock.stub(
-      globalThis,
-      'fetch',
-      releaseResponse,
-    );
+  const consoleLogStub = spyOn(console, 'log').mockImplementation(() => {});
+  const consoleErrorStub = spyOn(console, 'error').mockImplementation(() => {});
+  const fetchStub = stubFetch(releaseResponse);
 
-    try {
-      await app({ configFile: '~/.config/checker/config.yml' });
+  try {
+    await app({ configFile: '~/.config/checker/config.yml' });
 
-      setConfig('config:\n  sources:\n    github:\n      items: 42\n  destinations: {}\n');
-      emitConfigEvent();
+    setConfig('config:\n  sources:\n    github:\n      items: 42\n  destinations: {}\n');
+    emitConfigEvent();
 
-      await waitFor(() => consoleErrorStub.calls.some((c) => String(c.args[0]).startsWith('Config reload failed')));
-    } finally {
-      fetchStub.restore();
-      consoleErrorStub.restore();
-      consoleLogStub.restore();
-      tearDown();
-    }
-
-    if (consoleLogStub.calls.some((c) => String(c.args[0]).startsWith('Config reloaded'))) {
+    await waitFor(() => consoleErrorStub.mock.calls.some((c) => String(c[0]).startsWith('Config reload failed')));
+    if (consoleLogStub.mock.calls.some((c) => String(c[0]).startsWith('Config reloaded'))) {
       throw new Error('An invalid config should not have been applied');
     }
-  },
+  } finally {
+    fetchStub.mockRestore();
+    consoleErrorStub.mockRestore();
+    consoleLogStub.mockRestore();
+    tearDown();
+  }
 });

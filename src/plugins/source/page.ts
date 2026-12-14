@@ -1,7 +1,7 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
+import { z } from 'zod';
 import CaseInsensitiveComparator from '../../comparator/case-insensitive.ts';
 import { urlLabel } from '../../utils/format.ts';
-import { z } from 'zod';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const PageConfigSchema = SourceConfigSchema.extend({
   items: z.array(z.url('Page plugin items must be URLs')).min(1, 'Page plugin requires at least one URL'),

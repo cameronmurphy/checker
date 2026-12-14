@@ -1,8 +1,9 @@
+import fs from 'node:fs/promises';
+import { parse as parseYaml } from '@std/yaml';
 import type BaseDestinationPlugin from '../plugins/destination/base.ts';
 import type BaseSourcePlugin from '../plugins/source/base.ts';
-import ConfigSchema, { buildSecondPassSchema } from './schema.ts';
 import { expand } from '../utils/path.ts';
-import { parse as parseYaml } from '@std/yaml';
+import ConfigSchema, { buildSecondPassSchema } from './schema.ts';
 
 type Definitions = Record<string, Record<string, unknown>>;
 
@@ -41,7 +42,7 @@ export async function firstPassParse(configFilePath: string) {
   const decoder = new TextDecoder('utf-8');
 
   const path = expand(configFilePath);
-  const data = await Deno.readFile(path);
+  const data = await fs.readFile(path);
   const text = decoder.decode(data);
   const config = parseYaml(text) as object;
 
@@ -56,7 +57,7 @@ export async function secondPassParse(
   const decoder = new TextDecoder('utf-8');
 
   const path = expand(configFilePath);
-  const data = await Deno.readFile(path);
+  const data = await fs.readFile(path);
   const text = decoder.decode(data);
   const config = parseYaml(text) as object;
 

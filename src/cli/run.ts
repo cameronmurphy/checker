@@ -1,16 +1,16 @@
-import app from './app.ts';
 import { Command } from '@cliffy/command';
+import packageJson from '../../package.json' with { type: 'json' };
 import { DEFAULT_CONFIG_FILE_PATH } from '../constants.ts';
-import { NoDaemonError, send } from './socket.ts';
-import selfUpdate from './self-update.ts';
 import { describeError } from '../utils/format.ts';
-import denoJson from '../../deno.json' with { type: 'json' };
+import app from './app.ts';
+import selfUpdate from './self-update.ts';
+import { NoDaemonError, send } from './socket.ts';
 
 export default function run() {
   return new Command()
     .name('checker')
     .description('Check the stuff')
-    .version(`v${denoJson.version}`)
+    .version(`v${packageJson.version}`)
     .globalOption('-c, --config-file <config-file>', 'Path to the config file.', {
       default: DEFAULT_CONFIG_FILE_PATH,
     })
@@ -21,7 +21,7 @@ export default function run() {
         const { ok, message } = await send(configFile, 'self-update');
         console.log(message);
 
-        if (!ok) Deno.exit(1);
+        if (!ok) process.exit(1);
 
         return;
       } catch (error) {
@@ -29,7 +29,7 @@ export default function run() {
         // one. With nothing running there is nothing to co-ordinate with, and no restart to arrange.
         if (!(error instanceof NoDaemonError)) {
           console.error(describeError(error));
-          Deno.exit(1);
+          process.exit(1);
         }
       }
 
@@ -42,8 +42,8 @@ export default function run() {
         }
       } catch (error) {
         console.error(describeError(error));
-        Deno.exit(1);
+        process.exit(1);
       }
     })
-    .parse();
+    .parse(process.argv.slice(2));
 }

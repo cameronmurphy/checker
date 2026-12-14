@@ -1,10 +1,11 @@
+import { expect, test } from 'bun:test';
 import { JsonSource } from '../../../../src/plugins/source/json.ts';
-import * as mock from '@std/testing/mock';
-import { assertEquals } from '@std/assert';
+import { stubFetch } from '../../../fetch.ts';
 
 const ISS = 'http://api.open-notify.org/iss-now.json';
 const POSITION = `${ISS}#/iss_position`;
-const BODY = '{"message": "success", "iss_position": {"longitude": "14.7064", "latitude": "-29.4234"}, ' +
+const BODY =
+  '{"message": "success", "iss_position": {"longitude": "14.7064", "latitude": "-29.4234"}, ' +
   '"timestamp": 1786582877}';
 
 type Comparator = 'case_insensitive' | 'int' | 'semver';
@@ -17,98 +18,96 @@ function source(items: string[] = [POSITION], comparator: Comparator = 'case_ins
 
 async function read(item: string, body = BODY, status = 200): Promise<string> {
   const plugin = source([item]);
-  const fetchStub = mock.stub(globalThis, 'fetch', () => Promise.resolve(new Response(body, { status })));
+  const fetchStub = stubFetch(() => Promise.resolve(new Response(body, { status })));
 
   try {
     return await plugin.read(item);
   } finally {
-    fetchStub.restore();
+    fetchStub.mockRestore();
   }
 }
 
-Deno.test('json source stores the value the pointer addresses', async () => {
-  assertEquals(await read(`${ISS}#/timestamp`), '1786582877');
-  assertEquals(await read(`${ISS}#/message`), 'success');
-  assertEquals(await read(`${ISS}#/iss_position/latitude`), '-29.4234');
+test('json source stores the value the pointer addresses', async () => {
+  expect(await read(`${ISS}#/timestamp`)).toEqual('1786582877');
+  expect(await read(`${ISS}#/message`)).toEqual('success');
+  expect(await read(`${ISS}#/iss_position/latitude`)).toEqual('-29.4234');
 });
 
-Deno.test('json source keeps a subtree as one value, in a stable order', async () => {
+test('json source keeps a subtree as one value, in a stable order', async () => {
   const expected = '{"latitude":"-29.4234","longitude":"14.7064"}';
 
-  assertEquals(await read(POSITION), expected);
+  expect(await read(POSITION)).toEqual(expected);
 
   // The document says longitude first; a server reordering its keys is not a change worth reporting.
   const reordered = '{"iss_position": {"latitude": "-29.4234", "longitude": "14.7064"}}';
-  assertEquals(await read(POSITION, reordered), expected);
+  expect(await read(POSITION, reordered)).toEqual(expected);
 });
 
-Deno.test('json source takes the leading slash as optional, and indexes arrays', async () => {
-  assertEquals(await read(`${ISS}#iss_position/latitude`), '-29.4234');
-  assertEquals(await read(`${ISS}#/people/1/name`, '{"people": [{"name": "Oleg"}, {"name": "Sunita"}]}'), 'Sunita');
+test('json source takes the leading slash as optional, and indexes arrays', async () => {
+  expect(await read(`${ISS}#iss_position/latitude`)).toEqual('-29.4234');
+  expect(await read(`${ISS}#/people/1/name`, '{"people": [{"name": "Oleg"}, {"name": "Sunita"}]}')).toEqual('Sunita');
 });
 
-Deno.test('json source unescapes a key that contains a slash or a tilde', async () => {
-  assertEquals(await read(`${ISS}#/a~1b`, '{"a/b": "slash"}'), 'slash');
-  assertEquals(await read(`${ISS}#/a~0b`, '{"a~b": "tilde"}'), 'tilde');
-  assertEquals(await read(`${ISS}#/first name`, '{"first name": "Oleg"}'), 'Oleg');
+test('json source unescapes a key that contains a slash or a tilde', async () => {
+  expect(await read(`${ISS}#/a~1b`, '{"a/b": "slash"}')).toEqual('slash');
+  expect(await read(`${ISS}#/a~0b`, '{"a~b": "tilde"}')).toEqual('tilde');
+  expect(await read(`${ISS}#/first name`, '{"first name": "Oleg"}')).toEqual('Oleg');
 });
 
-Deno.test('json source stores the whole document when no pointer narrows it', async () => {
-  assertEquals(await read(ISS, '{"b": 2, "a": 1}'), '{"a":1,"b":2}');
+test('json source stores the whole document when no pointer narrows it', async () => {
+  expect(await read(ISS, '{"b": 2, "a": 1}')).toEqual('{"a":1,"b":2}');
 });
 
-Deno.test('json source returns nothing rather than a value when the read cannot be trusted', async () => {
-  assertEquals(await read(POSITION, BODY, 503), '');
-  assertEquals(await read(POSITION, '<html>down for maintenance</html>'), '');
-  assertEquals(await read(`${ISS}#/iss_speed`), '');
-  assertEquals(await read(`${ISS}#/message/nested`), '');
+test('json source returns nothing rather than a value when the read cannot be trusted', async () => {
+  expect(await read(POSITION, BODY, 503)).toEqual('');
+  expect(await read(POSITION, '<html>down for maintenance</html>')).toEqual('');
+  expect(await read(`${ISS}#/iss_speed`)).toEqual('');
+  expect(await read(`${ISS}#/message/nested`)).toEqual('');
 });
 
-Deno.test('json source refuses a value too big to belong in state', async () => {
+test('json source refuses a value too big to belong in state', async () => {
   const wide = JSON.stringify({ items: Array.from({ length: 200 }, (_, index) => `item-${index}`) });
 
-  assertEquals(await read(`${ISS}#/items`, wide), '');
-  assertEquals(await read(`${ISS}#/items/0`, wide), 'item-0');
+  expect(await read(`${ISS}#/items`, wide)).toEqual('');
+  expect(await read(`${ISS}#/items/0`, wide)).toEqual('item-0');
 });
 
-Deno.test('json source notifies on any change by default', () => {
+test('json source notifies on any change by default', () => {
   const plugin = source();
 
-  assertEquals(plugin.updated('', '{"latitude":"1"}'), true);
-  assertEquals(plugin.updated('{"latitude":"1"}', '{"latitude":"2"}'), true);
-  assertEquals(plugin.updated('{"latitude":"1"}', '{"latitude":"1"}'), false);
+  expect(plugin.updated('', '{"latitude":"1"}')).toEqual(true);
+  expect(plugin.updated('{"latitude":"1"}', '{"latitude":"2"}')).toEqual(true);
+  expect(plugin.updated('{"latitude":"1"}', '{"latitude":"1"}')).toEqual(false);
 });
 
-Deno.test('json source can hold out for a climbing value instead', () => {
-  assertEquals(source([POSITION], 'semver').updated('1.2.3', '1.2.4'), true);
-  assertEquals(source([POSITION], 'semver').updated('1.2.4', '1.2.3'), false);
-  assertEquals(source([POSITION], 'int').updated('41', '42'), true);
-  assertEquals(source([POSITION], 'int').updated('42', '41'), false);
+test('json source can hold out for a climbing value instead', () => {
+  expect(source([POSITION], 'semver').updated('1.2.3', '1.2.4')).toEqual(true);
+  expect(source([POSITION], 'semver').updated('1.2.4', '1.2.3')).toEqual(false);
+  expect(source([POSITION], 'int').updated('41', '42')).toEqual(true);
+  expect(source([POSITION], 'int').updated('42', '41')).toEqual(false);
 });
 
-Deno.test('json source names the document and the path it watched in messages', () => {
+test('json source names the document and the path it watched in messages', () => {
   const plugin = source();
 
-  assertEquals(
-    plugin.message('', '{"latitude":"-29.4234"}', POSITION),
+  expect(plugin.message('', '{"latitude":"-29.4234"}', POSITION)).toEqual(
     'iss-now.json#/iss_position: first seen value is {"latitude":"-29.4234"}',
   );
-  assertEquals(
-    plugin.message('12.0', '13.0', `${ISS}#/iss_position/latitude`),
+  expect(plugin.message('12.0', '13.0', `${ISS}#/iss_position/latitude`)).toEqual(
     'iss-now.json#/iss_position/latitude: 13.0 (was 12.0)',
   );
 });
 
-Deno.test('json source rejects items that are not URLs', () => {
+test('json source rejects items that are not URLs', () => {
   const schema = source().getSchema();
 
-  assertEquals(schema.safeParse({ interval: 3600, items: [POSITION] }).success, true);
-  assertEquals(schema.safeParse({ interval: 3600, items: ['iss-now.json#/iss_position'] }).success, false);
-  assertEquals(schema.safeParse({ interval: 3600, items: [] }).success, false);
+  expect(schema.safeParse({ interval: 3600, items: [POSITION] }).success).toEqual(true);
+  expect(schema.safeParse({ interval: 3600, items: ['iss-now.json#/iss_position'] }).success).toEqual(false);
+  expect(schema.safeParse({ interval: 3600, items: [] }).success).toEqual(false);
 });
 
-Deno.test('json source defaults the comparator when the config omits it', () => {
+test('json source defaults the comparator when the config omits it', () => {
   const parsed = new JsonSource().getSchema().parse({ interval: 3600, items: [POSITION] });
 
-  assertEquals(parsed.comparator, 'case_insensitive');
+  expect(parsed.comparator).toEqual('case_insensitive');
 });

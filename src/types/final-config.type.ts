@@ -22,4 +22,4 @@ type FinalConfigType = {
   contexts?: Record<string, ContextConfigType>;
 };
 
-export default FinalConfigType;
+export type { FinalConfigType as default };

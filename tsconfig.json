@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM"],
+    "types": ["bun"],
+    "strict": true,
+    "noImplicitOverride": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "paths": {
+      "checker/plugins/source": ["./src/plugins/source/base.ts"],
+      "checker/plugins/destination": ["./src/plugins/destination/base.ts"],
+      "checker/comparator": ["./src/comparator/base.ts"],
+      "checker/comparator/case-insensitive": ["./src/comparator/case-insensitive.ts"],
+      "checker/comparator/debian": ["./src/comparator/debian.ts"],
+      "checker/comparator/int": ["./src/comparator/int.ts"],
+      "checker/comparator/semver": ["./src/comparator/semver.ts"],
+      "checker/comparator/semver-major": ["./src/comparator/semver-major.ts"],
+      "checker/comparator/strlen": ["./src/comparator/strlen.ts"],
+      "checker/parse": ["./src/parse.ts"]
+    }
+  },
+  "include": ["main.ts", "src", "scripts", "tests"]
+}

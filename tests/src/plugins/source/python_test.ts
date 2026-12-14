@@ -1,6 +1,6 @@
+import { expect, spyOn, test } from 'bun:test';
 import { PythonSource } from '../../../../src/plugins/source/python.ts';
-import * as mock from '@std/testing/mock';
-import { assertEquals } from '@std/assert';
+import { stubFetch } from '../../../fetch.ts';
 
 type Release = { name: string; pre_release?: boolean };
 
@@ -23,89 +23,88 @@ function source(items: string[] = ['latest']): PythonSource {
 }
 
 async function read(item: string, feed: Release[] = FEED, status = 200): Promise<string> {
-  const fetchStub = mock.stub(
-    globalThis,
-    'fetch',
-    () => Promise.resolve(new Response(JSON.stringify(feed), { status })),
-  );
+  const fetchStub = stubFetch(() => Promise.resolve(new Response(JSON.stringify(feed), { status })));
 
   try {
     return await source([item]).read(item);
   } finally {
-    fetchStub.restore();
+    fetchStub.mockRestore();
   }
 }
 
-Deno.test('python source picks the newest stable release', async () => {
-  assertEquals(await read('latest'), '3.15.2');
+test('python source picks the newest stable release', async () => {
+  expect(await read('latest')).toEqual('3.15.2');
 });
 
-Deno.test('python source follows a single minor line', async () => {
-  assertEquals(await read('3.14'), '3.14.10');
-  assertEquals(await read('2.7'), '2.7.18');
+test('python source follows a single minor line', async () => {
+  expect(await read('3.14')).toEqual('3.14.10');
+  expect(await read('2.7')).toEqual('2.7.18');
 });
 
-Deno.test('python source ignores prereleases and the install manager', async () => {
-  assertEquals(
-    await read('latest', [{ name: 'Python 3.16.0', pre_release: true }, { name: 'Python install manager 26.4' }, {
-      name: 'Python 3.15.2',
-    }]),
-    '3.15.2',
-  );
-  assertEquals(await read('3.16'), '');
+test('python source ignores prereleases and the install manager', async () => {
+  expect(
+    await read('latest', [
+      { name: 'Python 3.16.0', pre_release: true },
+      { name: 'Python install manager 26.4' },
+      {
+        name: 'Python 3.15.2',
+      },
+    ]),
+  ).toEqual('3.15.2');
+  expect(await read('3.16')).toEqual('');
 });
 
-Deno.test('python source does not confuse a minor with a longer one', async () => {
-  assertEquals(await read('3.1', [{ name: 'Python 3.1.5' }, { name: 'Python 3.14.10' }]), '3.1.5');
+test('python source does not confuse a minor with a longer one', async () => {
+  expect(await read('3.1', [{ name: 'Python 3.1.5' }, { name: 'Python 3.14.10' }])).toEqual('3.1.5');
 });
 
-Deno.test('python source waits quietly for a minor that has not been released', async () => {
-  const errors = mock.stub(console, 'error');
+test('python source waits quietly for a minor that has not been released', async () => {
+  const errors = spyOn(console, 'error').mockImplementation(() => {});
 
   try {
-    assertEquals(await read('3.16'), '');
-    assertEquals(errors.calls.length, 0);
-    assertEquals(await read('latest', [{ name: 'Python install manager 26.4' }]), '');
-    assertEquals(errors.calls.length, 1);
+    expect(await read('3.16')).toEqual('');
+    expect(errors.mock.calls.length).toEqual(0);
+    expect(await read('latest', [{ name: 'Python install manager 26.4' }])).toEqual('');
+    expect(errors.mock.calls.length).toEqual(1);
   } finally {
-    errors.restore();
+    errors.mockRestore();
   }
 });
 
-Deno.test('python source returns nothing when the request fails', async () => {
-  assertEquals(await read('latest', [], 503), '');
+test('python source returns nothing when the request fails', async () => {
+  expect(await read('latest', [], 503)).toEqual('');
 });
 
-Deno.test('python source notifies only on a higher version', () => {
+test('python source notifies only on a higher version', () => {
   const plugin = source();
 
-  assertEquals(plugin.updated('', '3.15.2'), true);
-  assertEquals(plugin.updated('3.15.1', '3.15.2'), true);
-  assertEquals(plugin.updated('3.14.10', '3.15.0'), true);
-  assertEquals(plugin.updated('3.15.9', '3.15.10'), true);
-  assertEquals(plugin.updated('3.15.2', '3.15.2'), false);
-  assertEquals(plugin.updated('3.15.2', '3.14.10'), false);
-  assertEquals(plugin.updated('3.15.2', ''), false);
+  expect(plugin.updated('', '3.15.2')).toEqual(true);
+  expect(plugin.updated('3.15.1', '3.15.2')).toEqual(true);
+  expect(plugin.updated('3.14.10', '3.15.0')).toEqual(true);
+  expect(plugin.updated('3.15.9', '3.15.10')).toEqual(true);
+  expect(plugin.updated('3.15.2', '3.15.2')).toEqual(false);
+  expect(plugin.updated('3.15.2', '3.14.10')).toEqual(false);
+  expect(plugin.updated('3.15.2', '')).toEqual(false);
 });
 
-Deno.test('python source reports upgrades in the house style', () => {
+test('python source reports upgrades in the house style', () => {
   const plugin = source();
 
-  assertEquals(plugin.message('', '3.15.2', 'latest'), 'Python: first seen version is 3.15.2');
-  assertEquals(plugin.message('3.15.1', '3.15.2', 'latest'), 'Python: new version 3.15.2 (was 3.15.1)');
-  assertEquals(plugin.message('3.14.9', '3.14.10', '3.14'), 'Python 3.14: new version 3.14.10 (was 3.14.9)');
+  expect(plugin.message('', '3.15.2', 'latest')).toEqual('Python: first seen version is 3.15.2');
+  expect(plugin.message('3.15.1', '3.15.2', 'latest')).toEqual('Python: new version 3.15.2 (was 3.15.1)');
+  expect(plugin.message('3.14.9', '3.14.10', '3.14')).toEqual('Python 3.14: new version 3.14.10 (was 3.14.9)');
 });
 
-Deno.test('python source defaults to latest and rejects other items', () => {
+test('python source defaults to latest and rejects other items', () => {
   const schema = source().getSchema();
 
-  assertEquals(schema.parse({}).items, ['latest']);
+  expect(schema.parse({}).items).toEqual(['latest']);
 
   for (const items of [['latest'], ['3.14']]) {
-    assertEquals(schema.safeParse({ items }).success, true);
+    expect(schema.safeParse({ items }).success).toEqual(true);
   }
 
   for (const items of [['lts'], ['3'], ['3.14.1'], ['v3.14'], [''], []]) {
-    assertEquals(schema.safeParse({ items }).success, false);
+    expect(schema.safeParse({ items }).success).toEqual(false);
   }
 });

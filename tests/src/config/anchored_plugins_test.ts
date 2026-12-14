@@ -1,18 +1,21 @@
+import { expect, test } from 'bun:test';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { secondPassParse } from '../../../src/config/parser.ts';
 import { toContexts } from '../../../src/config/schema.ts';
 import configure from '../../../src/plugins/configure.ts';
-import builtInSources from '../../../src/plugins/source/built-ins.ts';
 import builtInDestinations from '../../../src/plugins/destination/built-ins.ts';
-import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { join } from '@std/path';
+import builtInSources from '../../../src/plugins/source/built-ins.ts';
+import { rejectionOf } from '../../errors.ts';
 
 // Stamping happens in the parser rather than the schema, so these go through a file to exercise the
 // path the daemon actually takes.
 async function contextsFrom(yaml: string) {
-  const dir = await Deno.makeTempDir();
+  const dir = await mkdtemp(join(tmpdir(), 'checker-test-'));
   const path = join(dir, 'config.yml');
 
-  await Deno.writeTextFile(path, yaml);
+  await writeFile(path, yaml);
 
   try {
     const { config } = await secondPassParse(
@@ -23,7 +26,7 @@ async function contextsFrom(yaml: string) {
 
     return configure(toContexts(config), builtInSources, builtInDestinations);
   } finally {
-    await Deno.remove(dir, { recursive: true }).catch(() => {});
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
@@ -45,21 +48,21 @@ config:
         log_file_from_one: *shared
 `;
 
-Deno.test('an aliased destination brings its plugin to the name another context gives it', async () => {
+test('an aliased destination brings its plugin to the name another context gives it', async () => {
   const [, two] = await contextsFrom(ANCHORED);
 
   // The alias is written under a name that is not a plugin, and never says which plugin it is.
-  assertEquals(two.destinations.map((destination) => destination.getAlias()), ['log_file_from_one']);
-  assertEquals(two.destinations.map((destination) => destination.getName()), ['log_file']);
+  expect(two.destinations.map((destination) => destination.getAlias())).toEqual(['log_file_from_one']);
+  expect(two.destinations.map((destination) => destination.getName())).toEqual(['log_file']);
 });
 
-Deno.test('the definition the anchor sits on keeps working as itself', async () => {
+test('the definition the anchor sits on keeps working as itself', async () => {
   const [one] = await contextsFrom(ANCHORED);
 
-  assertEquals(one.destinations.map((destination) => destination.getName()), ['log_file']);
+  expect(one.destinations.map((destination) => destination.getName())).toEqual(['log_file']);
 });
 
-Deno.test('an explicit plugin still wins over the name the definition was keyed by', async () => {
+test('an explicit plugin still wins over the name the definition was keyed by', async () => {
   const [context] = await contextsFrom(`
 config:
   contexts:
@@ -74,12 +77,12 @@ config:
           user_key: 'u'
 `);
 
-  assertEquals(context.destinations.map((destination) => destination.getName()), ['pushover']);
+  expect(context.destinations.map((destination) => destination.getName())).toEqual(['pushover']);
 });
 
-Deno.test('a definition keyed by a name that is no plugin still has to say which it is', async () => {
+test('a definition keyed by a name that is no plugin still has to say which it is', async () => {
   // Nothing to infer from: this is a definition rather than an alias of one, so it names no plugin.
-  const error = await assertRejects(() =>
+  const error = await rejectionOf(() =>
     contextsFrom(`
 config:
   contexts:
@@ -90,14 +93,14 @@ config:
       destinations:
         somewhere_else:
           path: '~/one.log'
-`)
+`),
   );
 
-  assertStringIncludes(String(error), 'Unknown destination plugin');
-  assertStringIncludes(String(error), 'somewhere_else');
+  expect(String(error)).toContain('Unknown destination plugin');
+  expect(String(error)).toContain('somewhere_else');
 });
 
-Deno.test('a source aliased across contexts carries its plugin the same way', async () => {
+test('a source aliased across contexts carries its plugin the same way', async () => {
   const [, two] = await contextsFrom(`
 config:
   contexts:
@@ -116,6 +119,6 @@ config:
           path: '~/two.log'
 `);
 
-  assertEquals(two.sources.map((source) => source.getAlias()), ['github_again']);
-  assertEquals(two.sources.map((source) => source.getName()), ['github']);
+  expect(two.sources.map((source) => source.getAlias())).toEqual(['github_again']);
+  expect(two.sources.map((source) => source.getName())).toEqual(['github']);
 });

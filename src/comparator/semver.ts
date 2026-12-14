@@ -4,8 +4,8 @@
  * @module
  */
 
-import BaseComparator from './base.ts';
 import { greaterThan, tryParse } from '@std/semver';
+import BaseComparator from './base.ts';
 
 /**
  * Reports an update only when the version increases. Tags that are not semver ("nightly",

@@ -1,4 +1,5 @@
 Brewfile.lock.json
 build/
 dist/
+node_modules/
 .claude/worktrees/

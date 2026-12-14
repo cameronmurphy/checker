@@ -1,17 +1,18 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
-import SemverComparator from '../../comparator/semver.ts';
 import { greaterThan, type SemVer, tryParse } from '@std/semver';
 import { z } from 'zod';
+import SemverComparator from '../../comparator/semver.ts';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const DIST_INDEX = 'https://nodejs.org/dist/index.json';
 
 const NodejsConfigSchema = SourceConfigSchema.extend({
-  items: z.array(
-    z.string().regex(
-      /^(\d+|lts|latest)$/,
-      "Nodejs plugin items must be a major version such as '24', or 'lts', or 'latest'",
-    ),
-  ).min(1, 'Nodejs plugin requires at least one item'),
+  items: z
+    .array(
+      z
+        .string()
+        .regex(/^(\d+|lts|latest)$/, "Nodejs plugin items must be a major version such as '24', or 'lts', or 'latest'"),
+    )
+    .min(1, 'Nodejs plugin requires at least one item'),
 });
 
 type NodejsConfig = z.infer<typeof NodejsConfigSchema>;

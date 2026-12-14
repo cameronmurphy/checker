@@ -1,7 +1,7 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
-import SemverComparator from '../../comparator/semver.ts';
 import { greaterThan, type SemVer, tryParse } from '@std/semver';
 import { z } from 'zod';
+import SemverComparator from '../../comparator/semver.ts';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const DOCKER_HUB_REGISTRY = 'registry-1.docker.io';
 const TAGS_PAGE_SIZE = 1000;

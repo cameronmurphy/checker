@@ -24,8 +24,8 @@
  * @module
  */
 
-import BasePlugin from '../base.ts';
 import { z } from 'zod';
+import BasePlugin from '../base.ts';
 
 /**
  * Shape of the config every destination accepts. It is empty — a destination's options are entirely

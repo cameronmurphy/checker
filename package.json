@@ -1,0 +1,35 @@
+{
+  "name": "@camurphy/checker",
+  "version": "0.0.39",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch main.ts",
+    "run": "bun main.ts",
+    "test": "bun test",
+    "check": "tsc --noEmit",
+    "lint": "biome lint .",
+    "fmt": "biome format --write .",
+    "fmt:check": "biome format .",
+    "verify": "bun run fmt:check && bun run lint && bun run check && bun run test",
+    "compile": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-exec-argv=--no-install main.ts --outfile dist/checker && bun scripts/stamp-uuid.ts dist/checker && codesign --force --sign - dist/checker"
+  },
+  "dependencies": {
+    "@b-fuze/deno-dom": "npm:@jsr/b-fuze__deno-dom@^0.1.56",
+    "@cliffy/command": "npm:@jsr/cliffy__command@^1.3.1",
+    "@libs/xml": "npm:@jsr/libs__xml@^8.0.1",
+    "@std/csv": "npm:@jsr/std__csv@^1.0.6",
+    "@std/html": "npm:@jsr/std__html@^1.0.7",
+    "@std/jsonc": "npm:@jsr/std__jsonc@^1.0.3",
+    "@std/semver": "npm:@jsr/std__semver@^1.0.8",
+    "@std/toml": "npm:@jsr/std__toml@^1.0.11",
+    "@std/yaml": "npm:@jsr/std__yaml@^1.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

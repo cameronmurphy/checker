@@ -1,10 +1,18 @@
+import fs from 'node:fs/promises';
+import packageJson from '../../package.json' with { type: 'json' };
 import SemverComparator from '../comparator/semver.ts';
 import { RELEASES_API, SHA256SUMS_ASSET } from '../constants.ts';
-import denoJson from '../../deno.json' with { type: 'json' };
 import { describeError } from '../utils/format.ts';
 
 /** What an update attempt did, so the socket can report it and the daemon can decide to restart. */
 export type UpdateResult = { updated: boolean; message: string };
+
+const TARGETS: Record<string, string> = {
+  'darwin-arm64': 'aarch64-apple-darwin',
+  'darwin-x64': 'x86_64-apple-darwin',
+  'linux-arm64': 'aarch64-unknown-linux-gnu',
+  'linux-x64': 'x86_64-unknown-linux-gnu',
+};
 
 type Release = { tag_name: string; assets: { name: string; browser_download_url: string }[] };
 
@@ -35,17 +43,16 @@ function expectedDigest(sums: string, asset: string): string | null {
 export function scheduleRestart(): void {
   // Set by launchd to the job's label, and only by launchd, so this is also what says the process
   // is a service at all rather than someone running checker in a terminal.
-  const label = Deno.env.get('XPC_SERVICE_NAME');
+  const label = process.env.XPC_SERVICE_NAME;
 
-  if (Deno.build.os !== 'darwin' || !label || label === '0') return;
+  if (process.platform !== 'darwin' || !label || label === '0') return;
 
   try {
-    new Deno.Command('/bin/sh', {
-      args: ['-c', `sleep 5; exec /bin/launchctl kickstart gui/$(/usr/bin/id -u)/${label}`],
-      stdin: 'null',
-      stdout: 'null',
-      stderr: 'null',
-    }).spawn().unref();
+    Bun.spawn(['/bin/sh', '-c', `sleep 5; exec /bin/launchctl kickstart gui/$(/usr/bin/id -u)/${label}`], {
+      stdin: 'ignore',
+      stdout: 'ignore',
+      stderr: 'ignore',
+    }).unref();
   } catch (error) {
     console.error(`Could not arrange a restart, so checker may need starting by hand: ${describeError(error)}`);
   }
@@ -61,16 +68,18 @@ export function scheduleRestart(): void {
  * the bytes arrived intact, not that they are a binary this machine can execute.
  */
 export async function exercise(path: string): Promise<void> {
-  let ran: Deno.CommandOutput;
+  let code: number;
+  let stderr: string;
 
   try {
-    ran = await new Deno.Command(path, { args: ['--version'], stdout: 'null', stderr: 'piped' }).output();
+    const ran = Bun.spawn([path, '--version'], { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' });
+    [code, stderr] = await Promise.all([ran.exited, new Response(ran.stderr).text()]);
   } catch (error) {
     throw new Error(`The downloaded binary would not run: ${error instanceof Error ? error.message : error}`);
   }
 
-  if (!ran.success) {
-    throw new Error(`The downloaded binary would not run: ${new TextDecoder().decode(ran.stderr).trim()}`);
+  if (code !== 0) {
+    throw new Error(`The downloaded binary would not run: ${stderr.trim()}`);
   }
 }
 
@@ -98,8 +107,8 @@ async function fetchAsset(release: Release, name: string): Promise<Uint8Array<Ar
  * from and stays intact until it exits.
  */
 export default async function selfUpdate(): Promise<UpdateResult> {
-  // Run from source, Deno.execPath() is the deno binary, and replacing that is not the ask.
-  if (!Deno.build.standalone) {
+  // Run from source, process.execPath is the bun binary, and replacing that is not the ask.
+  if (!Bun.main.startsWith('/$bunfs/')) {
     throw new Error('This checker is running from source, so there is no released binary of its own to replace');
   }
 
@@ -111,13 +120,19 @@ export default async function selfUpdate(): Promise<UpdateResult> {
 
   const release: Release = await response.json();
   const latest = release.tag_name.replace(/^v/, '');
-  const current = denoJson.version;
+  const current = packageJson.version;
 
   if (!new SemverComparator().updated(current, latest)) {
     return { updated: false, message: `Already on the newest release (v${current})` };
   }
 
-  const asset = `checker-${Deno.build.target}`;
+  const target = TARGETS[`${process.platform}-${process.arch}`];
+
+  if (!target) {
+    throw new Error(`There is no release built for ${process.platform}-${process.arch}`);
+  }
+
+  const asset = `checker-${target}`;
   const sums = new TextDecoder().decode(await fetchAsset(release, SHA256SUMS_ASSET));
   const expected = expectedDigest(sums, asset);
 
@@ -133,16 +148,16 @@ export default async function selfUpdate(): Promise<UpdateResult> {
   }
 
   // Staged beside the binary so the rename stays on one filesystem, which is what makes it atomic.
-  const path = Deno.execPath();
+  const path = process.execPath;
   const staged = `${path}.staged`;
 
-  await Deno.writeFile(staged, binary, { mode: 0o755 });
+  await fs.writeFile(staged, binary, { mode: 0o755 });
 
   try {
-    await Deno.copyFile(path, `${path}.previous`);
-    await Deno.rename(staged, path);
+    await fs.copyFile(path, `${path}.previous`);
+    await fs.rename(staged, path);
   } catch (error) {
-    await Deno.remove(staged).catch(() => {});
+    await fs.rm(staged, { force: true }).catch(() => {});
     throw error;
   }
 
@@ -151,7 +166,7 @@ export default async function selfUpdate(): Promise<UpdateResult> {
   try {
     await exercise(path);
   } catch (error) {
-    await Deno.rename(`${path}.previous`, path).catch(() => {});
+    await fs.rename(`${path}.previous`, path).catch(() => {});
     throw error;
   }
 

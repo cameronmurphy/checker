@@ -1,18 +1,22 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
-import SemverComparator from '../../comparator/semver.ts';
 import { greaterThan, type SemVer, tryParse } from '@std/semver';
 import { z } from 'zod';
+import SemverComparator from '../../comparator/semver.ts';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const TRACKS = ['highest', 'latest', 'tags'] as const;
 const ITEM = /^[^\s/@]+\/[^\s/@]+(@(highest|latest|tags))?$/;
 
 const GithubConfigSchema = SourceConfigSchema.extend({
-  items: z.array(
-    z.string().refine(
-      (item) => ITEM.test(item),
-      "Github plugin items are written 'owner/repo', optionally suffixed '@highest', '@latest' or '@tags'",
-    ),
-  ).min(1, 'Github plugin requires at least one item'),
+  items: z
+    .array(
+      z
+        .string()
+        .refine(
+          (item) => ITEM.test(item),
+          "Github plugin items are written 'owner/repo', optionally suffixed '@highest', '@latest' or '@tags'",
+        ),
+    )
+    .min(1, 'Github plugin requires at least one item'),
   track: z.enum(TRACKS).default('latest'),
 });
 

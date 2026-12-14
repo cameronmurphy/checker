@@ -1,6 +1,6 @@
+import { expect, test } from 'bun:test';
 import { AndroidSdkSource } from '../../../../src/plugins/source/android_sdk.ts';
-import * as mock from '@std/testing/mock';
-import { assertEquals } from '@std/assert';
+import { stubFetch } from '../../../fetch.ts';
 
 function platform(path: string, apiLevel: string, codename?: string): string {
   const codenameTag = codename === undefined ? '' : `<codename>${codename}</codename>`;
@@ -41,76 +41,77 @@ function source(items: string[] = ['latest']): AndroidSdkSource {
 }
 
 async function read(item: string, body = INDEX, status = 200): Promise<string> {
-  const fetchStub = mock.stub(globalThis, 'fetch', () => Promise.resolve(new Response(body, { status })));
+  const fetchStub = stubFetch(() => Promise.resolve(new Response(body, { status })));
 
   try {
     return await source([item]).read(item);
   } finally {
-    fetchStub.restore();
+    fetchStub.mockRestore();
   }
 }
 
-Deno.test('android sdk source picks the newest stable platform', async () => {
-  assertEquals(await read('latest'), '37.2');
+test('android sdk source picks the newest stable platform', async () => {
+  expect(await read('latest')).toEqual('37.2');
 });
 
-Deno.test('android sdk source follows a single API level', async () => {
-  assertEquals(await read('36'), '36.1');
-  assertEquals(await read('37'), '37.2');
+test('android sdk source follows a single API level', async () => {
+  expect(await read('36')).toEqual('36.1');
+  expect(await read('37')).toEqual('37.2');
 });
 
-Deno.test('android sdk source reads a whole API level as its .0 release', async () => {
-  assertEquals(await read('35', repository(platform('android-35', '35'), platform('android-35-ext15', '35x'))), '35.0');
+test('android sdk source reads a whole API level as its .0 release', async () => {
+  expect(await read('35', repository(platform('android-35', '35'), platform('android-35-ext15', '35x')))).toEqual(
+    '35.0',
+  );
 });
 
-Deno.test('android sdk source ignores previews even when they are the only release', async () => {
-  assertEquals(await read('38', repository(platform('android-38.0-beta1', '37.2', 'DEV'))), '');
-  assertEquals(await read('latest', repository(platform('android-38', '38', 'Baklava'))), '');
+test('android sdk source ignores previews even when they are the only release', async () => {
+  expect(await read('38', repository(platform('android-38.0-beta1', '37.2', 'DEV')))).toEqual('');
+  expect(await read('latest', repository(platform('android-38', '38', 'Baklava')))).toEqual('');
 });
 
-Deno.test('android sdk source compares minor levels numerically', async () => {
+test('android sdk source compares minor levels numerically', async () => {
   const body = repository(platform('android-37.2', '37.2', ''), platform('android-37.10', '37.10', ''));
-  assertEquals(await read('latest', body), '37.10');
+  expect(await read('latest', body)).toEqual('37.10');
 });
 
-Deno.test('android sdk source returns nothing when the request fails', async () => {
-  assertEquals(await read('latest', '', 503), '');
+test('android sdk source returns nothing when the request fails', async () => {
+  expect(await read('latest', '', 503)).toEqual('');
 });
 
-Deno.test('android sdk source notifies only on a higher version', () => {
+test('android sdk source notifies only on a higher version', () => {
   const plugin = source();
 
-  assertEquals(plugin.updated('', '37.2'), true);
-  assertEquals(plugin.updated('37.1', '37.2'), true);
-  assertEquals(plugin.updated('37.2', '38.0'), true);
-  assertEquals(plugin.updated('37.9', '37.10'), true);
-  assertEquals(plugin.updated('37.2', '37.2'), false);
-  assertEquals(plugin.updated('37.2', '37.1'), false);
-  assertEquals(plugin.updated('37.2', ''), false);
+  expect(plugin.updated('', '37.2')).toEqual(true);
+  expect(plugin.updated('37.1', '37.2')).toEqual(true);
+  expect(plugin.updated('37.2', '38.0')).toEqual(true);
+  expect(plugin.updated('37.9', '37.10')).toEqual(true);
+  expect(plugin.updated('37.2', '37.2')).toEqual(false);
+  expect(plugin.updated('37.2', '37.1')).toEqual(false);
+  expect(plugin.updated('37.2', '')).toEqual(false);
 });
 
-Deno.test('android sdk source names the new and previous versions', () => {
+test('android sdk source names the new and previous versions', () => {
   const plugin = source();
 
-  assertEquals(plugin.message('', '37.2', 'latest'), 'Android SDK platform: first seen stable version is 37.2');
-  assertEquals(plugin.message('37.1', '37.2', 'latest'), 'Android SDK platform: new stable version 37.2 (was 37.1)');
-  assertEquals(
-    plugin.message('37.2', '38.0', 'latest'),
+  expect(plugin.message('', '37.2', 'latest')).toEqual('Android SDK platform: first seen stable version is 37.2');
+  expect(plugin.message('37.1', '37.2', 'latest')).toEqual('Android SDK platform: new stable version 37.2 (was 37.1)');
+  expect(plugin.message('37.2', '38.0', 'latest')).toEqual(
     'Android SDK platform: new stable version 38.0, a new API level (was 37.2)',
   );
-  assertEquals(plugin.message('37.1', '37.2', '37'), 'Android SDK platform 37: new stable version 37.2 (was 37.1)');
+  expect(plugin.message('37.1', '37.2', '37')).toEqual('Android SDK platform 37: new stable version 37.2 (was 37.1)');
 });
 
-Deno.test('android sdk source defaults to the latest platform and rejects other items', () => {
+test('android sdk source defaults to the latest platform and rejects other items', () => {
   const schema = source().getSchema();
 
-  assertEquals(schema.parse({}).items, ['latest']);
+  expect(schema.parse({}).items).toEqual(['latest']);
 
   for (const items of [['latest'], ['37']]) {
-    assertEquals(schema.safeParse({ items }).success, true);
+    expect(schema.safeParse({ items }).success).toEqual(true);
   }
 
   for (const items of [['37.1'], ['android-37'], ['stable'], [''], []]) {
-    assertEquals(schema.safeParse({ items }).success, false);
+    expect(schema.safeParse({ items }).success).toEqual(false);
   }
 });

@@ -13,11 +13,11 @@ export { DOMParser, type Element, type HTMLDocument } from '@b-fuze/deno-dom';
 export { parse as parseXml } from '@libs/xml';
 /** Parses CSV text into rows. */
 export { parse as parseCsv } from '@std/csv';
+/** Decodes HTML entities in a string. */
+export { unescape as unescapeHtml } from '@std/html';
 /** Parses JSON with comments. */
 export { parse as parseJsonc } from '@std/jsonc';
 /** Parses TOML text into an object. */
 export { parse as parseToml } from '@std/toml';
 /** Parses YAML text into an object. */
 export { parse as parseYaml } from '@std/yaml';
-/** Decodes HTML entities in a string. */
-export { unescape as unescapeHtml } from '@std/html';

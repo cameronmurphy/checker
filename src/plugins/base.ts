@@ -33,6 +33,9 @@ export default abstract class BasePlugin<TConfig extends object = object> {
     }
 
     const strippedName = className.replace(/(Destination|Source)$/, '');
-    return strippedName.split(/(?=[A-Z])/).join('_').toLowerCase();
+    return strippedName
+      .split(/(?=[A-Z])/)
+      .join('_')
+      .toLowerCase();
   }
 }

@@ -32,7 +32,7 @@ so the running process keeps the binary it started from until that moment.
 
 With nothing running there's nothing to co-ordinate with, so the CLI swaps the binary itself and says so — the new one
 is picked up whenever checker next starts. Running from a source checkout it refuses outright, since the binary it would
-replace is `deno` itself.
+replace is `bun` itself.
 
 ## Configuration
 
@@ -266,8 +266,8 @@ config:
 ### Imports available to plugins
 
 Plugins are loaded at runtime, which means they can only import what checker was built with — a distributed binary has
-no module cache to fetch from and no network access at load time. Import from these specifiers rather than `jsr:` URLs,
-and everything resolves offline:
+no module cache to fetch from and no network access at load time. Import from these specifiers and everything resolves
+offline:
 
 | Specifier                             | What you get                                                                                  |
 | ------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -283,7 +283,7 @@ and everything resolves offline:
 | `checker/parse`                       | `DOMParser`, `parseXml`, `parseYaml`, `parseToml`, `parseCsv`, `parseJsonc`, `unescapeHtml`   |
 | `zod`                                 | `z`, for the config schema                                                                    |
 
-Importing anything else fails with `Module not found`; checker logs that and carries on without the plugin, so one bad
+Importing anything else fails with `Cannot find package`; checker logs that and carries on without the plugin, so one bad
 plugin can't stop the rest from running.
 
 Adding a plugin file only needs a config save to pick it up, but _editing_ one needs a restart — the runtime caches
@@ -311,7 +311,7 @@ mise install
 Run the app and automatically reload when the code changes.
 
 ```shell
-deno task dev
+bun run dev
 ```
 
 ### Run
@@ -319,13 +319,13 @@ deno task dev
 Run the app.
 
 ```shell
-deno task run
+bun run run
 ```
 
 Run the app against a different config file.
 
 ```shell
-deno task run --config-file /usr/local/etc/checker/config.yml
+bun run run --config-file /usr/local/etc/checker/config.yml
 ```
 
 ### Upgrade deps
@@ -333,13 +333,13 @@ deno task run --config-file /usr/local/etc/checker/config.yml
 To check for outdated dependencies:
 
 ```shell
-deno outdated
+bun outdated
 ```
 
 To update:
 
 ```shell
-deno outdated --update
+bun update
 ```
 
 ## Running as a service (macOS)

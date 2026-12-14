@@ -1,7 +1,7 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
-import SemverComparator from '../../comparator/semver.ts';
 import { DOMParser } from '@b-fuze/deno-dom';
 import { z } from 'zod';
+import SemverComparator from '../../comparator/semver.ts';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const CHANGELOG = 'https://www.virtualbox.org/wiki/Changelog';
 
@@ -18,12 +18,17 @@ const NOTE_BUDGET = 700;
 const ICON = /​/g;
 
 const VirtualboxConfigSchema = SourceConfigSchema.extend({
-  items: z.array(
-    z.string().regex(
-      /^(latest|\d+\.\d+)$/,
-      "VirtualBox plugin items are 'latest' or a branch the changelog covers, like '7.1'",
-    ),
-  ).min(1, 'VirtualBox plugin requires at least one branch').default(['latest']),
+  items: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^(latest|\d+\.\d+)$/,
+          "VirtualBox plugin items are 'latest' or a branch the changelog covers, like '7.1'",
+        ),
+    )
+    .min(1, 'VirtualBox plugin requires at least one branch')
+    .default(['latest']),
 });
 
 type VirtualboxConfig = z.infer<typeof VirtualboxConfigSchema>;
@@ -79,7 +84,7 @@ export class VirtualboxSource extends BaseSourcePlugin<VirtualboxConfig> {
     // The page is written newest first, but that is a convention rather than a guarantee, and a
     // branch page picking up an older backport at the top would report a downgrade.
     const latest = releases.reduce((highest, release) =>
-      this.comparator.updated(highest.version, release.version) ? release : highest
+      this.comparator.updated(highest.version, release.version) ? release : highest,
     );
 
     this.releases.set(item, latest);
@@ -129,9 +134,12 @@ export class VirtualboxSource extends BaseSourcePlugin<VirtualboxConfig> {
       const date = trailing.match(/^\s*\(released ([^)]+)\)/)?.[1] ?? '';
 
       const list = paragraph?.nextElementSibling;
-      const notes = list?.tagName === 'UL'
-        ? Array.from(list.querySelectorAll('li')).map((note) => tidy(note.textContent)).filter(Boolean)
-        : [];
+      const notes =
+        list?.tagName === 'UL'
+          ? Array.from(list.querySelectorAll('li'))
+              .map((note) => tidy(note.textContent))
+              .filter(Boolean)
+          : [];
 
       releases.push({ version, date, notes });
     }

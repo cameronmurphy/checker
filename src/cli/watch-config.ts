@@ -1,33 +1,30 @@
-import { expand } from '../utils/path.ts';
+import fs, { type FSWatcher } from 'node:fs';
+import { basename, dirname } from 'node:path';
 import { describeError } from '../utils/format.ts';
-import { basename, dirname } from '@std/path';
+import { expand } from '../utils/path.ts';
 
 const RELOAD_DEBOUNCE_MS = 500;
 
 // Watching the directory rather than the config file itself survives the write-to-temp-then-rename
 // that editors save with, which swaps out the inode a file watch was holding.
-export default function watchConfigFile(configFile: string, reload: () => void): Deno.FsWatcher | null {
+export default function watchConfigFile(configFile: string, reload: () => void): FSWatcher | null {
   const path = expand(configFile);
-  let watcher: Deno.FsWatcher;
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  let watcher: FSWatcher;
 
   try {
-    watcher = Deno.watchFs(dirname(path), { recursive: false });
+    watcher = fs.watch(dirname(path), { recursive: false }, (_event, filename) => {
+      if (filename !== basename(path)) return;
+
+      clearTimeout(pending);
+      pending = setTimeout(reload, RELOAD_DEBOUNCE_MS);
+    });
   } catch (error) {
     console.error(`Not watching ${path} for changes: ${describeError(error)}`);
     return null;
   }
 
-  (async () => {
-    let pending: ReturnType<typeof setTimeout> | undefined;
-
-    for await (const event of watcher) {
-      if (event.kind === 'access') continue;
-      if (!event.paths.some((eventPath) => basename(eventPath) === basename(path))) continue;
-
-      clearTimeout(pending);
-      pending = setTimeout(reload, RELOAD_DEBOUNCE_MS);
-    }
-  })().catch((error) => console.error(`Stopped watching ${path}: ${describeError(error)}`));
+  watcher.on('error', (error) => console.error(`Stopped watching ${path}: ${describeError(error)}`));
 
   return watcher;
 }

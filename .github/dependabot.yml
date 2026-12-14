@@ -15,7 +15,7 @@ updates:
       actions:
         patterns: ['*']
 
-  - package-ecosystem: 'deno'
+  - package-ecosystem: 'bun'
     directory: '/'
     schedule:
       interval: 'weekly'

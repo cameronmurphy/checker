@@ -1,5 +1,8 @@
+import { expect, test } from 'bun:test';
+import { chmod, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import ScriptDestination from '../../../../src/plugins/destination/script.ts';
-import { assertEquals, assertStringIncludes } from '@std/assert';
 
 type Overrides = Partial<{
   args: string[];
@@ -16,54 +19,54 @@ function destination(command: string, overrides: Overrides = {}): ScriptDestinat
 
 // A script that records what it was handed, so the assertions can read it back.
 async function recorder(body: string): Promise<{ dir: string; path: string; output: string }> {
-  const dir = await Deno.makeTempDir();
+  const dir = await mkdtemp(join(tmpdir(), 'checker-test-'));
   const path = `${dir}/script.sh`;
   const output = `${dir}/output.txt`;
 
-  await Deno.writeTextFile(path, `#!/bin/sh\n${body.replaceAll('{{output}}', output)}\n`);
-  await Deno.chmod(path, 0o755);
+  await writeFile(path, `#!/bin/sh\n${body.replaceAll('{{output}}', output)}\n`);
+  await chmod(path, 0o755);
 
   return { dir, path, output };
 }
 
-Deno.test('script destination passes the message on stdin', async () => {
+test('script destination passes the message on stdin', async () => {
   const { dir, path, output } = await recorder('cat > {{output}}');
 
   try {
-    assertEquals(await destination(path).notify('VirtualBox 7.2.4, was 7.2.2\nsecond line'), true);
-    assertEquals(await Deno.readTextFile(output), 'VirtualBox 7.2.4, was 7.2.2\nsecond line\n');
+    expect(await destination(path).notify('VirtualBox 7.2.4, was 7.2.2\nsecond line')).toEqual(true);
+    expect(await readFile(output, 'utf-8')).toEqual('VirtualBox 7.2.4, was 7.2.2\nsecond line\n');
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
-Deno.test('script destination exposes the message and the destination name in the environment', async () => {
+test('script destination exposes the message and the destination name in the environment', async () => {
   const { dir, path, output } = await recorder('printf "%s|%s" "$CHECKER_MESSAGE" "$CHECKER_DESTINATION" > {{output}}');
 
   try {
     const plugin = destination(path).setAlias('vbox_upgrade');
 
-    assertEquals(await plugin.notify('an update'), true);
-    assertEquals(await Deno.readTextFile(output), 'an update|vbox_upgrade');
+    expect(await plugin.notify('an update')).toEqual(true);
+    expect(await readFile(output, 'utf-8')).toEqual('an update|vbox_upgrade');
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
-Deno.test('script destination substitutes {{message}} into the arguments', async () => {
+test('script destination substitutes {{message}} into the arguments', async () => {
   const { dir, path, output } = await recorder('printf "%s" "$1" > {{output}}');
 
   try {
     const plugin = destination(path, { args: ['--note={{message}}'] });
 
-    assertEquals(await plugin.notify('an update'), true);
-    assertEquals(await Deno.readTextFile(output), '--note=an update');
+    expect(await plugin.notify('an update')).toEqual(true);
+    expect(await readFile(output, 'utf-8')).toEqual('--note=an update');
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
-Deno.test('script destination delivers when the script exits without draining stdin', async () => {
+test('script destination delivers when the script exits without draining stdin', async () => {
   const { dir, path, output } = await recorder('printf "%s" "$CHECKER_DESTINATION" > {{output}}');
 
   try {
@@ -73,66 +76,69 @@ Deno.test('script destination delivers when the script exits without draining st
     // Linux allows one environment string, since the message is handed over that way too.
     const plugin = destination(path).setAlias('vbox_upgrade');
 
-    assertEquals(await plugin.notify('an update\n'.repeat(9_000)), true);
-    assertEquals(await Deno.readTextFile(output), 'vbox_upgrade');
+    expect(await plugin.notify('an update\n'.repeat(9_000))).toEqual(true);
+    expect(await readFile(output, 'utf-8')).toEqual('vbox_upgrade');
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
-Deno.test('script destination passes configured environment variables through', async () => {
+test('script destination passes configured environment variables through', async () => {
   const { dir, path, output } = await recorder('printf "%s" "$UPGRADE_MODE" > {{output}}');
 
   try {
     const plugin = destination(path, { env: { UPGRADE_MODE: 'headless' } });
 
-    assertEquals(await plugin.notify('an update'), true);
-    assertEquals(await Deno.readTextFile(output), 'headless');
+    expect(await plugin.notify('an update')).toEqual(true);
+    expect(await readFile(output, 'utf-8')).toEqual('headless');
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
-Deno.test('script destination rejects the update when the script exits non-zero', async () => {
+test('script destination rejects the update when the script exits non-zero', async () => {
   const { dir, path } = await recorder('echo "could not reach download.virtualbox.org" >&2; exit 3');
 
   try {
     // False leaves the source's stored value alone, so the next check hands the script the same
     // update again rather than losing the upgrade.
-    assertEquals(await destination(path).notify('an update'), false);
+    expect(await destination(path).notify('an update')).toEqual(false);
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
-Deno.test('script destination reports a missing command rather than throwing', async () => {
-  assertEquals(await destination('/definitely/not/a/command').notify('an update'), false);
+test('script destination reports a missing command rather than throwing', async () => {
+  expect(await destination('/definitely/not/a/command').notify('an update')).toEqual(false);
 });
 
-Deno.test('script destination kills a script that outruns its timeout', async () => {
+test('script destination kills a script that outruns its timeout', async () => {
   const { dir, path, output } = await recorder('sleep 30; echo finished > {{output}}');
 
   try {
-    assertEquals(await destination(path, { timeout: 1 }).notify('an update'), false);
+    expect(await destination(path, { timeout: 1 }).notify('an update')).toEqual(false);
 
     // Killed, not merely abandoned: the daemon would otherwise accumulate a stuck child per check.
-    await Deno.stat(output).then(() => {
-      throw new Error('the script ran to completion');
-    }, () => {});
+    await stat(output).then(
+      () => {
+        throw new Error('the script ran to completion');
+      },
+      () => {},
+    );
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await rm(dir, { recursive: true, force: true });
   }
 });
 
-Deno.test('script destination runs the script in the configured directory', async () => {
+test('script destination runs the script in the configured directory', async () => {
   const { dir, path, output } = await recorder('pwd > {{output}}');
-  const cwd = await Deno.makeTempDir();
+  const cwd = await mkdtemp(join(tmpdir(), 'checker-test-'));
 
   try {
-    assertEquals(await destination(path, { cwd }).notify('an update'), true);
-    assertStringIncludes(await Deno.readTextFile(output), await Deno.realPath(cwd));
+    expect(await destination(path, { cwd }).notify('an update')).toEqual(true);
+    expect(await readFile(output, 'utf-8')).toContain(await realpath(cwd));
   } finally {
-    await Deno.remove(dir, { recursive: true });
-    await Deno.remove(cwd, { recursive: true });
+    await rm(dir, { recursive: true, force: true });
+    await rm(cwd, { recursive: true, force: true });
   }
 });

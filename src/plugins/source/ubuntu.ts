@@ -1,6 +1,6 @@
-import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
-import DebianComparator, { compare } from '../../comparator/debian.ts';
 import { z } from 'zod';
+import DebianComparator, { compare } from '../../comparator/debian.ts';
+import BaseSourcePlugin, { SourceConfigSchema } from './base.ts';
 
 const LAUNCHPAD = 'https://api.launchpad.net/1.0';
 const PPA = /^ppa:([^\s/]+)\/([^\s/]+)$/;
@@ -12,7 +12,8 @@ const IGNORED_POCKETS = new Set(['Proposed', 'Backports']);
 
 const UbuntuConfigSchema = SourceConfigSchema.extend({
   items: z.array(z.string()).min(1, 'Ubuntu plugin requires at least one package name'),
-  archive: z.string()
+  archive: z
+    .string()
     .refine(
       (archive) => PPA.test(archive) || ARCHIVE.test(archive),
       "Ubuntu plugin archive must be 'ubuntu' or a PPA written the way add-apt-repository takes it, 'ppa:owner/name'",
@@ -74,7 +75,7 @@ export class UbuntuSource extends BaseSourcePlugin<UbuntuConfig> {
 
     // Launchpad publishes one pocket at a time, so a security update and the release it patches both
     // come back. apt installs the highest of them, so that's the one worth watching.
-    return versions.reduce((highest, version) => compare(version, highest) > 0 ? version : highest);
+    return versions.reduce((highest, version) => (compare(version, highest) > 0 ? version : highest));
   }
 
   public override updated(before: string, after: string): boolean {

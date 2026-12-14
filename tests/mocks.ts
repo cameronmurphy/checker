@@ -1,6 +1,11 @@
-import * as mock from '@std/testing/mock';
+import { Database } from 'bun:sqlite';
+import { spyOn } from 'bun:test';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import fsPromises from 'node:fs/promises';
+import { database } from '../src/db/state.ts';
 
-let stubs: mock.Stub[] = [];
+let stubs: { mockRestore(): void }[] = [];
 
 const mockConfig = `
 config:
@@ -17,72 +22,64 @@ config:
 export const MOCK_CONFIG_PATH = '/usr/test/.config/checker/config.yml';
 
 let currentConfig = mockConfig;
-let emitEvent: ((event: Deno.FsEvent) => void) | null = null;
+let emitEvent: ((filename: string) => void) | null = null;
+let home: string | undefined;
 
 export function setConfig(yaml: string) {
   currentConfig = yaml;
 }
 
 export function emitConfigEvent(path = MOCK_CONFIG_PATH) {
-  emitEvent?.({ kind: 'modify', paths: [path] });
+  emitEvent?.(path.split('/').pop()!);
 }
 
-function stubWatcher(): Deno.FsWatcher {
-  const queued: Deno.FsEvent[] = [];
-  let wake: (() => void) | null = null;
+function stubWatcher(
+  _path: unknown,
+  _options: unknown,
+  listener: (event: string, filename: string | null) => void,
+): fs.FSWatcher {
+  const watcher = new EventEmitter() as EventEmitter & { close(): void };
   let closed = false;
 
-  emitEvent = (event) => {
-    queued.push(event);
-    wake?.();
-    wake = null;
+  watcher.close = () => {
+    closed = true;
   };
 
-  return {
-    close() {
-      closed = true;
-      wake?.();
-    },
-    async *[Symbol.asyncIterator]() {
-      while (!closed) {
-        if (queued.length === 0) {
-          await new Promise<void>((resolve) => wake = resolve);
-        }
-        while (queued.length > 0) yield queued.shift()!;
-      }
-    },
-  } as unknown as Deno.FsWatcher;
+  emitEvent = (filename) => {
+    if (!closed) listener('change', filename);
+  };
+
+  return watcher as unknown as fs.FSWatcher;
 }
 
 export function setup() {
-  stubs.push(mock.stub(Deno.env, 'get', (variable: string) => variable === 'HOME' ? '/usr/test' : undefined));
+  home = process.env.HOME;
+  process.env.HOME = '/usr/test';
 
   const encoder = new TextEncoder();
-  stubs.push(mock.stub(Deno, 'readFile', () => Promise.resolve(new Uint8Array(encoder.encode(currentConfig)))));
+  stubs.push(
+    spyOn(fsPromises, 'readFile').mockImplementation((() =>
+      Promise.resolve(Buffer.from(encoder.encode(currentConfig)))) as unknown as typeof fsPromises.readFile),
+  );
 
   // The config is the one path that exists under the mocked HOME, so a first run doesn't scaffold over it.
-  stubs.push(mock.stub(
-    Deno,
-    'stat',
-    (path: string | URL) =>
+  stubs.push(
+    spyOn(fsPromises, 'stat').mockImplementation(((path: string) =>
       String(path) === MOCK_CONFIG_PATH
-        ? Promise.resolve({} as Deno.FileInfo)
-        : Promise.reject(new Deno.errors.NotFound()),
-  ));
-
-  // The state module ensures its parent directory exists; keep that off the real filesystem.
-  stubs.push(mock.stub(Deno, 'mkdir', () => Promise.resolve()));
+        ? Promise.resolve({} as fs.Stats)
+        : Promise.reject(Object.assign(new Error('not found'), { code: 'ENOENT' }))) as typeof fsPromises.stat),
+  );
 
   // The config directory doesn't exist under the mocked HOME, so a real watch can't be opened.
-  stubs.push(mock.stub(Deno, 'watchFs', stubWatcher));
+  stubs.push(spyOn(fs, 'watch').mockImplementation(stubWatcher as unknown as typeof fs.watch));
 
-  const originalOpenKv = Deno.openKv.bind(Deno);
-  stubs.push(mock.stub(Deno, 'openKv', (_path?: string) => originalOpenKv(':memory:')));
+  stubs.push(spyOn(database, 'open').mockImplementation(() => Promise.resolve(new Database(':memory:'))));
 }
 
 export function tearDown() {
-  stubs.map((stub) => stub.restore());
+  stubs.map((stub) => stub.mockRestore());
   stubs = [];
   currentConfig = mockConfig;
   emitEvent = null;
+  process.env.HOME = home;
 }

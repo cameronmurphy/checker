@@ -1,4 +1,4 @@
-import { assertEquals, assertNotEquals, assertThrows } from '@std/assert';
+import { expect, test } from 'bun:test';
 import { formatUuid, stampUuid, uuidFor } from '../../scripts/stamp-uuid.ts';
 
 const machO = (): Uint8Array => {
@@ -14,57 +14,42 @@ const machO = (): Uint8Array => {
   return bytes;
 };
 
-Deno.test('stampUuid overwrites only the LC_UUID bytes', async () => {
+test('stampUuid overwrites only the LC_UUID bytes', async () => {
   const bytes = machO();
   const uuid = await uuidFor('@camurphy/checker');
   stampUuid(bytes, uuid);
 
-  assertEquals(bytes.slice(112), uuid);
-  assertEquals(bytes.slice(0, 112), machO().slice(0, 112));
+  expect(bytes.slice(112)).toEqual(uuid);
+  expect(bytes.slice(0, 112)).toEqual(machO().slice(0, 112));
 });
 
-Deno.test('stampUuid refuses what is not a 64-bit Mach-O', () => {
-  assertThrows(() => stampUuid(new Uint8Array(64), new Uint8Array(16)), Error, 'not a thin 64-bit Mach-O');
+test('stampUuid refuses what is not a 64-bit Mach-O', () => {
+  expect(() => stampUuid(new Uint8Array(64), new Uint8Array(16))).toThrow('not a thin 64-bit Mach-O');
 });
 
-Deno.test('stampUuid refuses a Mach-O without LC_UUID', () => {
+test('stampUuid refuses a Mach-O without LC_UUID', () => {
   const bytes = machO();
   new DataView(bytes.buffer).setUint32(16, 1, true);
-  assertThrows(() => stampUuid(bytes, new Uint8Array(16)), Error, 'no LC_UUID');
+  expect(() => stampUuid(bytes, new Uint8Array(16))).toThrow('no LC_UUID');
 });
 
-Deno.test('stampUuid refuses a load command that runs off the end', () => {
+test('stampUuid refuses a load command that runs off the end', () => {
   const bytes = machO();
   new DataView(bytes.buffer).setUint32(36, 4096, true);
-  assertThrows(() => stampUuid(bytes, new Uint8Array(16)), Error, 'malformed');
+  expect(() => stampUuid(bytes, new Uint8Array(16))).toThrow('malformed');
 });
 
-Deno.test('uuidFor is stable per name and distinct between names', async () => {
+test('uuidFor is stable per name and distinct between names', async () => {
   const a = await uuidFor('@camurphy/checker');
-  assertEquals(a, await uuidFor('@camurphy/checker'));
-  assertNotEquals(a, await uuidFor('@camurphy/weight-loss-bot'));
-  assertEquals(a[6] >> 4, 5);
-  assertEquals(a[8] >> 6, 2);
+  expect(a).toEqual(await uuidFor('@camurphy/checker'));
+  expect(a).not.toEqual(await uuidFor('@camurphy/weight-loss-bot'));
+  expect(a[6] >> 4).toEqual(5);
+  expect(a[8] >> 6).toEqual(2);
 });
 
-Deno.test('formatUuid matches how dwarfdump prints it', () => {
+test('formatUuid matches how dwarfdump prints it', () => {
   const uuid = Uint8Array.from([
-    0x4c,
-    0x4c,
-    0x44,
-    0x14,
-    0x55,
-    0x55,
-    0x31,
-    0x44,
-    0xa1,
-    0xdd,
-    0x73,
-    0xd0,
-    0x70,
-    0x04,
-    0xc5,
-    0xfb,
+    0x4c, 0x4c, 0x44, 0x14, 0x55, 0x55, 0x31, 0x44, 0xa1, 0xdd, 0x73, 0xd0, 0x70, 0x04, 0xc5, 0xfb,
   ]);
-  assertEquals(formatUuid(uuid), '4C4C4414-5555-3144-A1DD-73D07004C5FB');
+  expect(formatUuid(uuid)).toEqual('4C4C4414-5555-3144-A1DD-73D07004C5FB');
 });

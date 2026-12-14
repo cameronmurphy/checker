@@ -7,8 +7,7 @@
     <!--
       Replace __HOME__ with your home directory; launchd does not expand it.
 
-      The binary carries its own runtime and its permissions are baked in, so this needs nothing on
-      PATH and no toolchain installed. Config and plugins are read from ~/.config/checker.
+      The binary carries its own runtime, so this needs nothing on PATH and no toolchain installed. Config and plugins are read from ~/.config/checker.
     -->
     <key>ProgramArguments</key>
     <array>

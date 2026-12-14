@@ -1,5 +1,5 @@
-import BaseDestinationPlugin, { DestinationConfigSchema } from './base.ts';
 import { z } from 'zod';
+import BaseDestinationPlugin, { DestinationConfigSchema } from './base.ts';
 
 const MAX_TEXT_LENGTH = 65_536;
 

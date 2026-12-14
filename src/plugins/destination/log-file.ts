@@ -1,8 +1,8 @@
-import BaseDestinationPlugin, { DestinationConfigSchema } from './base.ts';
-import { dirname } from '@std/path/dirname';
-import { ensureDir } from '@std/fs/ensure-dir';
-import { expand } from '../../utils/path.ts';
+import { appendFile, mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { z } from 'zod';
+import { expand } from '../../utils/path.ts';
+import BaseDestinationPlugin, { DestinationConfigSchema } from './base.ts';
 
 const LogFileConfigSchema = DestinationConfigSchema.extend({
   path: z.string(),
@@ -20,8 +20,8 @@ export default class LogFileDestination extends BaseDestinationPlugin<LogFileCon
     const line = `${new Date().toISOString()} ${message.replace(/\s+/g, ' ').trim()}\n`;
 
     try {
-      await ensureDir(dirname(path));
-      await Deno.writeTextFile(path, line, { append: true });
+      await mkdir(dirname(path), { recursive: true });
+      await appendFile(path, line);
     } catch (error) {
       console.error(`Failed to append to ${path}: ${error instanceof Error ? error.message : error}`);
       return false;

@@ -1,4 +1,4 @@
-import type { ConfiguredContext } from '../plugins/configure.ts';
+import { DEFAULT_CONTEXT } from '../constants.ts';
 import {
   listErrors,
   listUnownedErrors,
@@ -6,8 +6,8 @@ import {
   setOwnedErrorContexts,
   suppressErrorRecording,
 } from '../db/errors.ts';
+import type { ConfiguredContext } from '../plugins/configure.ts';
 import { contextLabel, describeError } from '../utils/format.ts';
-import { DEFAULT_CONTEXT } from '../constants.ts';
 
 const DEBOUNCE_MS = 500;
 const RETRY_MS = 60_000;
@@ -27,9 +27,7 @@ export default class ErrorReporter {
     this.contexts = contexts;
 
     setOwnedErrorContexts(
-      contexts
-        .filter(({ name, errors }) => name !== DEFAULT_CONTEXT && errors !== undefined)
-        .map(({ name }) => name),
+      contexts.filter(({ name, errors }) => name !== DEFAULT_CONTEXT && errors !== undefined).map(({ name }) => name),
     );
 
     // Error reporting enabled mid-run adopts what the buffer already holds: it was reported on the
@@ -60,9 +58,10 @@ export default class ErrorReporter {
       if (fresh.length === 0) continue;
 
       const scope = name === DEFAULT_CONTEXT ? '' : ` in ${name}`;
-      const msg = fresh.length === 1
-        ? `checker hit an error${scope}: ${fresh[0]}`
-        : `checker hit ${fresh.length} errors${scope}, latest: ${fresh[fresh.length - 1]}`;
+      const msg =
+        fresh.length === 1
+          ? `checker hit an error${scope}: ${fresh[0]}`
+          : `checker hit ${fresh.length} errors${scope}, latest: ${fresh[fresh.length - 1]}`;
 
       console.log(`${contextLabel(name)}${msg}`);
 
@@ -76,7 +75,7 @@ export default class ErrorReporter {
             destination.notify(msg).catch((error) => {
               console.error(`Destination ${destination.getAlias()} failed: ${describeError(error)}`);
               return false;
-            })
+            }),
           ),
         );
 
@@ -84,7 +83,7 @@ export default class ErrorReporter {
       });
 
       if (accepted) {
-        fresh.forEach((line) => reported.add(line));
+        for (const line of fresh) reported.add(line);
       } else {
         this.retry();
       }
@@ -94,9 +93,8 @@ export default class ErrorReporter {
   private lines(context: string): string[] {
     const entries = context === DEFAULT_CONTEXT ? listUnownedErrors() : listErrors(context);
     const lines = entries.map((entry) => {
-      const label = context === DEFAULT_CONTEXT && entry.context && entry.context !== DEFAULT_CONTEXT
-        ? `[${entry.context}] `
-        : '';
+      const label =
+        context === DEFAULT_CONTEXT && entry.context && entry.context !== DEFAULT_CONTEXT ? `[${entry.context}] ` : '';
       return `${label}${entry.text}`;
     });
 

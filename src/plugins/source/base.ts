@@ -36,8 +36,8 @@
  * @module
  */
 
-import BasePlugin from '../base.ts';
 import { z } from 'zod';
+import BasePlugin from '../base.ts';
 
 /** Shape of the config every source accepts, before a plugin extends it with its own fields. */
 export type SourceConfigShape = {
@@ -63,8 +63,9 @@ export type SourceConfig = z.infer<typeof SourceConfigSchema>;
  * Extend this to write a source. The class name determines the default config key: the `Source` suffix is
  * stripped and the rest snake-cased, so `ExampleSource` is configured as `example`.
  */
-export default abstract class BaseSourcePlugin<TConfig extends SourceConfig = SourceConfig>
-  extends BasePlugin<TConfig> {
+export default abstract class BaseSourcePlugin<
+  TConfig extends SourceConfig = SourceConfig,
+> extends BasePlugin<TConfig> {
   /** The config schema shared by all sources, used when a plugin doesn't narrow it. */
   public static ConfigSchema = SourceConfigSchema;
 

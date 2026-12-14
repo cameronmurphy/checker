@@ -1,0 +1,19 @@
+{
+  "name": "@camurphy/checker",
+  "license": "MIT",
+  "exports": {
+    "./plugins/source": "./src/plugins/source/base.ts",
+    "./plugins/destination": "./src/plugins/destination/base.ts",
+    "./comparator": "./src/comparator/base.ts",
+    "./comparator/case-insensitive": "./src/comparator/case-insensitive.ts",
+    "./comparator/debian": "./src/comparator/debian.ts",
+    "./comparator/int": "./src/comparator/int.ts",
+    "./comparator/semver": "./src/comparator/semver.ts",
+    "./comparator/semver-major": "./src/comparator/semver-major.ts",
+    "./comparator/strlen": "./src/comparator/strlen.ts",
+    "./parse": "./src/parse.ts"
+  },
+  "publish": {
+    "exclude": ["tests", "scripts", "contrib", ".github", ".claude"]
+  }
+}
